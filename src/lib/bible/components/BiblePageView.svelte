@@ -246,6 +246,21 @@
 			letter-spacing: 0.08em;
 		}
 	}
+	// "Dark cover" setting: the planner's dark cover colours.
+	:global(main.dark-cover) .cover {
+		background-color: #3d3d3d;
+		print-color-adjust: exact;
+		-webkit-print-color-adjust: exact;
+		.cover-inner {
+			color: #ccc;
+		}
+		h1 {
+			color: white;
+		}
+		.rule {
+			background: #ccc;
+		}
+	}
 
 	.page-heading {
 		font-family: var(--title-font), serif;

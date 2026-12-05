@@ -30,6 +30,8 @@ export interface BibleOptions {
 	navFont: string;
 	titleFont: string;
 	sideNavLeft: boolean;
+	/** Light text on a dark background on the cover. Changes the cover only. */
+	darkCover: boolean;
 }
 
 export const defaultOptions: BibleOptions = {
@@ -49,7 +51,16 @@ export const defaultOptions: BibleOptions = {
 	navFont: 'Roboto Condensed',
 	titleFont: 'Playfair Display',
 	sideNavLeft: true,
+	darkCover: false,
 };
+
+/**
+ * The options that decide where pages break: all but the cover's colours, which can
+ * change without typesetting the whole Bible again.
+ */
+export function layoutOptions(options: BibleOptions): BibleOptions {
+	return { ...options, darkCover: defaultOptions.darkCover };
+}
 
 /** Read options from the `settings` URL parameter, ignoring anything unknown. */
 export function parseOptions(json: string | null | undefined): BibleOptions {

@@ -76,7 +76,7 @@ The settings panel chooses:
 - **Layout**: paragraphs or one verse per line, a new page at each book or each chapter,
   and a large number or a heading line at the start of each chapter.
 - **Look**: the text font and size, the title and tab fonts, tabs on the left or the
-  right, and a high-resolution PDF.
+  right, a dark cover, and a high-resolution PDF.
 
 The page preview updates after each change. The settings are saved in the page address,
 so a particular Bible can be shared.

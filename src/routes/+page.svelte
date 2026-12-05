@@ -17,6 +17,7 @@
 	import {
 		BibleSettings,
 		changedOptions,
+		layoutOptions,
 		parseOptions,
 		type BibleOptions,
 	} from '$lib/bible/settings.svelte';
@@ -96,10 +97,11 @@
 		element.innerHTML = `@page {size: ${width}px ${height}px; margin: 0;}`;
 	});
 
-	// Typeset again whenever an option changes.
+	// Typeset again whenever an option that affects the layout changes.
+	const layoutKey = $derived(JSON.stringify(layoutOptions(options)));
 	let run = 0;
 	$effect(() => {
-		const snapshot = $state.snapshot(options) as BibleOptions;
+		const snapshot = JSON.parse(layoutKey) as BibleOptions;
 		const container = measure;
 		if (!container || showHelp) return;
 		const id = ++run;
@@ -137,7 +139,7 @@
 
 	const busy = $derived(
 		!doc ||
-			(docOptions !== null && JSON.stringify(docOptions) !== JSON.stringify(options)),
+			(docOptions !== null && JSON.stringify(docOptions) !== layoutKey),
 	);
 
 	function onHelpClose() {
@@ -287,6 +289,10 @@
 				<label for="sideNavLeft">Show chapter tabs on the left</label>
 			</div>
 			<div class="checkbox">
+				<input type="checkbox" id="darkCover" bind:checked={settings.options.darkCover} />
+				<label for="darkCover">Dark cover</label>
+			</div>
+			<div class="checkbox">
 				<input type="checkbox" id="highres" bind:checked={enableHighResolution} />
 				<label for="highres">Print in high resolution (bigger file)</label>
 			</div>
@@ -328,6 +334,7 @@
 	style:--title-font="'{options.titleFont}'"
 	style:--nav-font="'{options.navFont}'"
 	class:side-nav-right={!options.sideNavLeft}
+	class:dark-cover={options.darkCover}
 	class:high-res={enableHighResolution}>
 	<!-- Off-screen copy of the text, used only to measure where pages break. -->
 	<div class="measure flow {flowClasses(options)}" bind:this={measure} aria-hidden="true">
