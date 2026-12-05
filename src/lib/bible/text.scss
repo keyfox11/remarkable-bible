@@ -14,7 +14,9 @@
 	word-break: normal;
 	text-wrap: wrap;
 	font-kerning: normal;
-	font-synthesis: none;
+	// No fake bold or italic, but allow small capitals to be made from capitals: the
+	// web fonts have no small-capital letters of their own, and LORD needs them.
+	font-synthesis: small-caps;
 	text-rendering: geometricPrecision;
 	-webkit-font-smoothing: antialiased;
 
@@ -88,6 +90,15 @@
 	.blk-q1.has-dn,
 	.blk-p.vpl.has-dn {
 		padding-left: 0;
+	}
+	// A one-line block with a large number (marked while paginating): the next block's
+	// first line sits beside the number's second line, so no empty line is left.
+	.blk.has-dn.dn-short:not(.contd) {
+		display: block;
+		min-height: 0;
+	}
+	.blk.beside-dn {
+		text-indent: 0;
 	}
 
 	&.add-italic .add {

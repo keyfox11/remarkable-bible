@@ -158,4 +158,22 @@ describe('styles never change the text', () => {
 		expect(css).not.toMatch(/\bcontent\s*:/);
 		expect(css).not.toMatch(/hyphens\s*:\s*auto/);
 	});
+
+	// Small capitals draw a lowercase letter as a capital (and a PDF reads it back as
+	// one), so only letters that are capitals in the source may be set in them.
+	test('small capitals hold only letters that are capitals in the source', () => {
+		const edition = buildEdition('eng-kjv', readEditionFiles('eng-kjv'));
+		const options = { ...defaultOptions, divineName: 'small-caps' } as BibleOptions;
+		let count = 0;
+		for (const book of edition.books) {
+			const html = buildFlow(book, options, true)
+				.map((b, i) => blockHTML(b, i))
+				.join('');
+			for (const m of html.matchAll(/<span class="sc">([^<]*)<\/span>/g)) {
+				expect(m[1], book.code).toMatch(/^\p{Lu}+$/u);
+				count++;
+			}
+		}
+		expect(count).toBeGreaterThan(6000);
+	});
 });

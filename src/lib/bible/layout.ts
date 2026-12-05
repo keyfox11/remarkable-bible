@@ -290,7 +290,19 @@ function divineNameHTML(text: string, isRunStart: boolean) {
 			if (!word || word === ' ') return word;
 			const wordStart = i > 0 || isRunStart;
 			if (!wordStart || word.length < 2) return escapeHTML(word);
-			return `${escapeHTML(word[0])}<span class="sc">${escapeHTML(word.slice(1))}</span>`;
+			// Only letters that are capitals in the source become small capitals, so
+			// "LORD’s" keeps its small "s" (small caps would draw it, and the PDF would
+			// read it, as a capital S).
+			return (
+				escapeHTML(word[0]) +
+				word
+					.slice(1)
+					.split(/(\p{Lu}+)/u)
+					.map((part, j) =>
+						j % 2 ? `<span class="sc">${escapeHTML(part)}</span>` : escapeHTML(part),
+					)
+					.join('')
+			);
 		})
 		.join('');
 }

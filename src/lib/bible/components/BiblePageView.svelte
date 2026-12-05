@@ -97,11 +97,16 @@
 			<SideNav
 				bookCode={page.book.code}
 				chapters={page.book.chapters}
-				active={page.chapter} />
+				active={page.chapter}
+				left={options.sideNavLeft} />
 		{:else if page.kind === 'book'}
-			<SideNav bookCode={page.book.code} chapters={page.book.chapters} active={null} />
+			<SideNav
+				bookCode={page.book.code}
+				chapters={page.book.chapters}
+				active={null}
+				left={options.sideNavLeft} />
 		{:else}
-			<SideNav />
+			<SideNav left={options.sideNavLeft} />
 		{/if}
 		<TopNav {crumbs} />
 

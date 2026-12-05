@@ -227,7 +227,7 @@
 			<fieldset>
 				<label for="verseLayout">Verses</label>
 				<select id="verseLayout" bind:value={settings.options.verseLayout}>
-					<option value="paragraphs">Paragraphs and poetry lines from the source</option>
+					<option value="paragraphs">Paragraphs and poetry lines</option>
 					<option value="verse-per-line">One verse per line</option>
 				</select>
 			</fieldset>
@@ -480,6 +480,13 @@
 			flex-direction: column;
 			padding: 0;
 			margin: 0;
+			// Fieldsets are as wide as their widest content by default: keep them, and
+			// their dropdowns, inside the panel.
+			min-width: 0;
+			select {
+				width: 100%;
+				text-overflow: ellipsis;
+			}
 			label {
 				font-size: 0.75rem;
 				font-weight: 300;

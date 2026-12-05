@@ -18,8 +18,10 @@
 </nav>
 
 <style lang="scss">
+	// The left padding always stays: it keeps the breadcrumbs clear of the reMarkable's
+	// menu button in the top left corner, wherever the chapter tabs are.
 	:global(main.side-nav-right) nav {
-		padding: 0 var(--sidenav-width) 0 0;
+		padding-right: var(--sidenav-width);
 	}
 	nav {
 		display: flex;

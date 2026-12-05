@@ -5,11 +5,16 @@
 		bookCode = '',
 		chapters = [] as number[],
 		active = null as number | null,
+		left = true,
 	} = $props();
 
 	/** Tab height: 0.75rem padding above and below plus a 1.5rem line, at 16px. */
 	const TAB_HEIGHT = 48;
-	const capacity = Math.floor((PAGE.height - PAGE.sideNav) / TAB_HEIGHT);
+	// On the left, the top of the bar stays empty for the reMarkable's menu button.
+	// On the right, the tabs can start at the top.
+	const capacity = $derived(
+		Math.floor((PAGE.height - (left ? PAGE.sideNav : 0)) / TAB_HEIGHT),
+	);
 
 	// Up to 5 chapters before the current one, then as many after as fit.
 	const tabs = $derived.by(() => {
@@ -46,6 +51,7 @@
 	:global(main.side-nav-right) nav {
 		left: auto;
 		right: 0;
+		padding-top: 0;
 	}
 	ol {
 		list-style: none;
