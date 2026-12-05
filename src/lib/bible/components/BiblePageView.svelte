@@ -1,0 +1,366 @@
+<script lang="ts">
+	import type { BiblePage, BibleDocument } from '../document';
+	import { editions, testamentLabels, testamentNames } from '../edition';
+	import { chapterLabel } from '../layout';
+	import type { BibleOptions } from '../settings.svelte';
+	import SideNav from './SideNav.svelte';
+	import TopNav from './TopNav.svelte';
+
+	let {
+		page,
+		doc,
+		options,
+		flowClass = '',
+	}: {
+		page: BiblePage;
+		doc: BibleDocument;
+		options: BibleOptions;
+		flowClass?: string;
+	} = $props();
+
+	const edition = $derived(editions[options.edition]);
+
+	const crumbs = $derived.by(() => {
+		switch (page.kind) {
+			case 'about':
+				return [{ label: 'About this edition', href: '#about' }];
+			case 'contents':
+				return [{ label: 'Contents', href: '#contents' }];
+			case 'testament':
+				return [{ label: testamentLabels[page.testament], href: `#${page.testament}` }];
+			case 'book':
+				return [
+					{
+						label: testamentLabels[page.book.testament],
+						href: `#${page.book.testament}`,
+					},
+					{ label: page.book.name, href: `#${page.book.code}` },
+				];
+			case 'text':
+				if (!page.book) return [{ label: 'Preface', href: '#preface' }];
+				return [
+					{
+						label: testamentLabels[page.book.testament],
+						href: `#${page.book.testament}`,
+					},
+					{ label: page.book.name, href: `#${page.book.code}` },
+					{
+						label: chapterLabel(page.book.code, page.chapter ?? page.book.chapters[0]),
+						href: `#${page.book.code}-${page.chapter ?? page.book.chapters[0]}`,
+					},
+				];
+			default:
+				return [];
+		}
+	});
+
+	const gridColumns = (count: number) =>
+		count <= 6 ? 3 : count <= 16 ? 4 : count <= 36 ? 6 : count <= 64 ? 8 : 10;
+
+	const settingsSummary = $derived(
+		[
+			options.addedWords === 'italic' ? 'added words in italics' : 'added words plain',
+			options.divineName === 'small-caps'
+				? 'LORD in small capitals'
+				: 'LORD as in the source',
+			options.wordsOfJesus === 'bold' ? 'words of Jesus in bold' : 'words of Jesus plain',
+			options.showHeadings ? 'source headings shown' : 'source headings hidden',
+			options.showPilcrows ? '¶ marks shown' : '¶ marks hidden',
+			options.verseLayout === 'paragraphs' ? 'source paragraphs' : 'one verse per line',
+			options.pageBreaks === 'book' ? 'new page per book' : 'new page per chapter',
+			options.chapterStyle === 'drop-number'
+				? 'large chapter numbers'
+				: 'chapter headings',
+			'translators’ margin notes not included',
+		].join(' · '),
+	);
+</script>
+
+{#if page.kind === 'cover'}
+	<article class="cover" id="cover">
+		<div class="cover-inner">
+			<h1>The Holy Bible</h1>
+			<p class="rule"></p>
+			<p class="subtitle">King James Version</p>
+		</div>
+	</article>
+{:else}
+	<article
+		id={page.kind === 'text'
+			? page.id
+			: page.kind === 'book'
+				? page.book.code
+				: page.kind === 'testament'
+					? page.testament
+					: page.kind}>
+		{#if page.kind === 'text' && page.book}
+			<SideNav
+				bookCode={page.book.code}
+				chapters={page.book.chapters}
+				active={page.chapter} />
+		{:else if page.kind === 'book'}
+			<SideNav bookCode={page.book.code} chapters={page.book.chapters} active={null} />
+		{:else}
+			<SideNav />
+		{/if}
+		<TopNav {crumbs} />
+
+		{#if page.kind === 'text'}
+			<div class="page-text flow {flowClass}">{@html page.html}</div>
+		{:else if page.kind === 'book'}
+			<div class="content">
+				<div class="flow {flowClass} book-title">{@html page.titleHTML}</div>
+				<ol
+					class="chapter-grid"
+					style:grid-template-columns="repeat({gridColumns(page.book.chapters.length)},
+					1fr)">
+					{#each page.book.chapters as chapter (chapter)}
+						<li><a href="#{page.book.code}-{chapter}">{chapter}</a></li>
+					{/each}
+				</ol>
+			</div>
+		{:else if page.kind === 'testament'}
+			<div class="content">
+				<h2 class="page-heading">{testamentNames[page.testament]}</h2>
+				<ol class="book-list" class:many={page.books.length > 20}>
+					{#each page.books as book (book.code)}
+						<li>
+							<a href="#{book.code}">
+								<span class="name">{book.name}</span>
+								<span class="count">
+									{book.chapters.length}
+									{book.chapters.length === 1 ? 'chapter' : 'chapters'}
+								</span>
+							</a>
+						</li>
+					{/each}
+				</ol>
+			</div>
+		{:else if page.kind === 'contents'}
+			<div class="content contents">
+				<h2 class="page-heading">Contents</h2>
+				{#each doc.testaments as section (section.testament)}
+					<section>
+						<h3>
+							<a href="#{section.testament}">{testamentNames[section.testament]}</a>
+						</h3>
+						<ol class:three={doc.testaments.length > 2 && section.books.length > 12}>
+							{#each section.books as book (book.code)}
+								<li><a href="#{book.code}">{book.name}</a></li>
+							{/each}
+						</ol>
+					</section>
+				{/each}
+				{#if options.showPreface && options.edition === 'eng-kjv'}
+					<p class="preface-link"><a href="#preface">The Translators to the Reader</a></p>
+				{/if}
+			</div>
+		{:else if page.kind === 'about'}
+			<div class="content about">
+				<h2 class="page-heading">About this edition</h2>
+				<p><strong>{edition.name}</strong></p>
+				<p>{edition.description}</p>
+				<p>
+					Scripture text from eBible.org, release of {edition.released}, edition
+					<code>{edition.id}</code>
+					. The text is reproduced exactly as published. The typesetting adds only layout:
+					verse and chapter numbers, page breaks and links.
+				</p>
+				<p class="small">Settings: {settingsSummary}.</p>
+				<h3>Copyright</h3>
+				<p class="small">
+					The King James Version is in the public domain. Letters patent issued by King
+					James with no expiration date mean that printing this translation in the United
+					Kingdom, or importing printed copies into the UK, needs permission. Outside the
+					UK it is in the public domain.
+				</p>
+				<p class="small">
+					This free text of the King James Version is brought to you courtesy of the
+					Crosswire Bible Society and eBible.org.
+				</p>
+				<h3>Thanks</h3>
+				<p class="small">
+					Page design based on the Remarkably Organized planner by Brian Schwabauer (MIT
+					License).
+				</p>
+			</div>
+		{/if}
+	</article>
+{/if}
+
+<style lang="scss">
+	article {
+		font-family: var(--nav-font), sans-serif;
+	}
+	.page-text {
+		position: absolute;
+		top: calc(var(--topnav-height) + var(--pad-top));
+		left: calc(var(--sidenav-width) + var(--pad-side));
+		width: var(--text-width);
+		height: var(--text-height);
+		overflow: hidden;
+	}
+	:global(main.side-nav-right) .page-text,
+	:global(main.side-nav-right) .content {
+		left: var(--pad-side);
+	}
+	.content {
+		position: absolute;
+		top: calc(var(--topnav-height) + var(--pad-top));
+		left: calc(var(--sidenav-width) + var(--pad-side));
+		width: var(--text-width);
+		bottom: var(--pad-bottom);
+		overflow: hidden;
+		color: var(--text);
+	}
+
+	.cover {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		.cover-inner {
+			text-align: center;
+			font-family: var(--title-font), serif;
+			color: #222;
+		}
+		h1 {
+			font-size: 4.4rem;
+			font-weight: 600;
+			margin: 0;
+			line-height: 1.1;
+		}
+		.rule {
+			width: 6rem;
+			height: 2px;
+			background: #222;
+			margin: 2rem auto;
+		}
+		.subtitle {
+			font-size: 1.6rem;
+			margin: 0;
+			letter-spacing: 0.08em;
+		}
+	}
+
+	.page-heading {
+		font-family: var(--title-font), serif;
+		font-weight: 600;
+		font-size: 1.8rem;
+		text-align: center;
+		margin: 0.5rem 0 1.25rem;
+		color: #222;
+	}
+
+	.book-title {
+		margin: 2.5rem 0 1.5rem;
+	}
+	.chapter-grid {
+		list-style: none;
+		padding: 0;
+		margin: 0;
+		display: grid;
+		gap: 6px;
+		li a {
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			height: 2.6rem;
+			border-radius: 8px;
+			background: var(--fg-low);
+			border: 1px solid var(--outline-low);
+			color: var(--text);
+			text-decoration: none;
+			font-size: 1.05rem;
+		}
+	}
+
+	.book-list {
+		list-style: none;
+		padding: 0;
+		margin: 0;
+		columns: 2;
+		column-gap: 2rem;
+		&.many {
+			font-size: 0.92rem;
+		}
+		li {
+			break-inside: avoid;
+		}
+		a {
+			display: flex;
+			justify-content: space-between;
+			align-items: baseline;
+			padding: 0.42rem 0.25rem;
+			border-bottom: 1px solid var(--outline-low);
+			color: var(--text-high);
+			text-decoration: none;
+			font-size: 1.05em;
+		}
+		.count {
+			font-size: 0.75em;
+			color: var(--text-low);
+		}
+	}
+
+	.contents {
+		section {
+			margin: 0 0 0.9rem;
+		}
+		h3 {
+			font-family: var(--title-font), serif;
+			font-size: 1.1rem;
+			font-weight: 600;
+			margin: 0 0 0.35rem;
+			border-bottom: 1px solid var(--outline);
+			padding-bottom: 0.2rem;
+			a {
+				color: #222;
+				text-decoration: none;
+			}
+		}
+		ol {
+			list-style: none;
+			padding: 0;
+			margin: 0;
+			columns: 2;
+			column-gap: 2rem;
+			&.three {
+				columns: 3;
+			}
+			li {
+				break-inside: avoid;
+			}
+			a {
+				display: block;
+				color: var(--text-high);
+				text-decoration: none;
+				font-size: 0.98rem;
+				line-height: 1.3rem;
+			}
+		}
+		.preface-link a {
+			color: var(--text-high);
+			font-size: 0.9rem;
+		}
+	}
+
+	.about {
+		font-family: var(--text-font), serif;
+		font-size: 0.95rem;
+		line-height: 1.45;
+		p {
+			margin: 0 0 0.75rem;
+		}
+		h3 {
+			font-family: var(--title-font), serif;
+			font-size: 1.1rem;
+			margin: 1.25rem 0 0.4rem;
+		}
+		.small {
+			font-size: 0.85rem;
+		}
+		code {
+			font-size: 0.85em;
+		}
+	}
+</style>

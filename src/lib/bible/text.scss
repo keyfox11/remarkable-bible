@@ -1,0 +1,161 @@
+// Styles for Bible text. Used by the measuring copy and the printed pages alike, so
+// both must lay out the same. Rules for this file (checked by fidelity.test.ts):
+// - never change letters: no text-transform, no generated content
+// - never add hyphens: no `hyphens: auto`
+// Lines may break after hyphens that are already in the source (e.g. "Beth-el").
+
+.flow {
+	font-family: var(--text-font), 'Noto Serif Hebrew', serif;
+	font-size: var(--text-size);
+	line-height: var(--lh);
+	color: #111;
+	hyphens: manual;
+	overflow-wrap: normal;
+	word-break: normal;
+	text-wrap: wrap;
+	font-kerning: normal;
+	font-synthesis: none;
+	text-rendering: geometricPrecision;
+	-webkit-font-smoothing: antialiased;
+
+	&.justify .blk {
+		text-align: justify;
+	}
+	// A block that goes on to the next page must fill its last line too.
+	&.justify .blk.cont {
+		text-align-last: justify;
+	}
+
+	.blk {
+		margin: 0;
+		padding: 0;
+	}
+
+	// Paragraphs: indent the first line.
+	.blk-p,
+	.blk-ip {
+		text-indent: 1.2em;
+	}
+	// Poetry lines and one-verse-per-line: hanging indent.
+	.blk-q1,
+	.blk-p.vpl {
+		padding-left: 1.2em;
+		text-indent: -1.2em;
+	}
+	.blk.contd,
+	.blk.has-dn {
+		text-indent: 0;
+	}
+
+	// Space above the start of each chapter (not at the top of a page).
+	.blk.ch-start {
+		margin-top: calc(var(--lh) * 0.6);
+	}
+
+	.blk-b {
+		height: calc(var(--lh) / 2);
+	}
+
+	// Verse number: small and raised, without changing the line height. Raised with
+	// vertical-align (not `position`), so it is painted, and read back from the PDF, in
+	// reading order.
+	.vn {
+		font-size: 0.6em;
+		line-height: 0;
+		vertical-align: 0.55em;
+		margin-right: 0.18em;
+		font-weight: 600;
+		font-style: normal;
+		color: #444;
+	}
+
+	// Large chapter number, exactly two lines tall.
+	.dn {
+		float: left;
+		height: calc(var(--lh) * 2);
+		line-height: calc(var(--lh) * 2);
+		font-size: calc(var(--lh) * 1.85);
+		font-weight: 600;
+		margin: 0 0.18em 0 0;
+		font-style: normal;
+		font-variant-numeric: lining-nums;
+	}
+	// Keep the large number inside its own block, even when the block is one line.
+	.blk.has-dn:not(.contd) {
+		display: flow-root;
+		min-height: calc(var(--lh) * 2);
+	}
+	.blk-q1.has-dn,
+	.blk-p.vpl.has-dn {
+		padding-left: 0;
+	}
+
+	&.add-italic .add {
+		font-style: italic;
+	}
+	&.wj-bold .wj {
+		font-weight: 700;
+	}
+	// The printed-Bible LORD: first letter as written, the rest as small capitals.
+	&.nd-small-caps .nd .sc {
+		font-variant-caps: all-small-caps;
+		letter-spacing: 0.02em;
+	}
+
+	// Headings from the source.
+	.blk-d {
+		font-style: italic;
+		font-size: 0.9em;
+		margin: 0 0 0.25em;
+	}
+	.blk-s1,
+	.blk-ms1 {
+		text-align: center !important;
+		font-size: 0.9em;
+		margin: 0.5em 0 0.25em;
+		letter-spacing: 0.05em;
+	}
+	.blk-ms1 {
+		font-size: 1.1em;
+	}
+	// Layout heading in "heading" chapter style: "Chapter 4", "Psalm 62".
+	.blk-chead {
+		font-family: var(--title-font), serif;
+		font-weight: 600;
+		font-size: 1.15em;
+		text-align: center !important;
+		margin: 0.6em 0 0.3em;
+	}
+	.blk-chead:first-child {
+		margin-top: 0;
+	}
+
+	// Book titles and the preface's headings.
+	.blk-mt1,
+	.blk-imt1 {
+		font-family: var(--title-font), serif;
+		font-size: 1.6em;
+		line-height: 1.2;
+		text-align: center !important;
+		text-wrap: balance;
+		margin: 0.5em 0 0.6em;
+	}
+	.blk-mt2 {
+		font-family: var(--title-font), serif;
+		font-size: 1.1em;
+		line-height: 1.25;
+		text-align: center !important;
+		margin: -0.3em 0 0.8em;
+	}
+	.blk-is1 {
+		font-family: var(--title-font), serif;
+		font-size: 1em;
+		text-align: center !important;
+		margin: 0.8em 0 0.3em;
+	}
+}
+
+// The first block on a page never has space above it.
+.page-text > .blk:first-child {
+	margin-top: 0;
+}
