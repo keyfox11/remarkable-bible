@@ -1,61 +1,77 @@
+# reMarkable Bible
 
-[!["Buy Me A Coffee"](https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png)](https://www.buymeacoffee.com/brianschwabauer)
+A web app that typesets the King James Bible as a PDF for e-ink tablets like the
+reMarkable 2. Tabs along the left edge link to each chapter, and the bar along the top
+links back to the book, the testament and the contents.
 
-# Remarkably Organized Planner
+## The scripture text
 
-A web app for generating customizable planners designed for e-ink tablets like the Remarkable 2.
+The text comes from [eBible.org](https://ebible.org) and is kept, unchanged, in
+[`bible-source/ebible`](bible-source/ebible/SOURCE.md):
 
-![Remarkably Organized Planner](./static/remarkably-organized-cover-photo.jpg)
+- `eng-kjv2006`: the 66 books (the default).
+- `eng-kjv`: the 66 books, the Apocrypha and the 1611 preface, "The Translators to the
+  Reader".
 
-Use the "settings" modal to change the planner's content & design. The preview of the pdf should be generated live.
+**The source files are the only authority for the text. Never edit them.** The app
+removes markup only (USFM markers, Strong's numbers, footnotes). Settings change how
+the text looks, never its letters:
 
-The current settings are saved in the URL so a particular planner can be shared easily. Just copy the URL and share with others!
+- Styling only: italics for words the translators added, the printed-Bible LORD (small
+  capitals by CSS, the letters stay "LORD"), bold for the words of Jesus.
+- No hyphens are added. A line may break after a hyphen that is already in the source,
+  such as "Beth-el".
+- The translators' margin notes are not printed yet.
 
-## Exporting to PDF
+## Making the PDF
 
-To get the PDF of the generated planner, use the built in print-to-pdf functionality of Chrome. Make sure "Background Graphics" is enabled.
-
-If the selected settings makes a very large PDF, you might have to use a powerful computer to generate the PDF. It can require a decent amount of memory in Chrome for large PDFs.
-
-![Remarkably Organized Print Instructions](./static/remarkably-organized-print-instructions.jpg)
-
-## Development
-
-The web app is built using the Svelte framework.
-Knowledge of web technologies is required to run this app.
-If you don't know what pnpm is, you probably won't understand the code.
-
-Install pnpm, and run the following:
 ```bash
 pnpm i
 pnpm run dev
 ```
 
-This will open up locahost:5173 where the actions can be viewed and tested.
+Open http://localhost:5173, choose settings, then click **Print to PDF**. In Chrome's
+print dialog choose "Save as PDF", set Margins to "None" and turn on "Background
+graphics". The whole Bible is well over 1,000 pages, so saving takes a while and needs
+a fair amount of memory.
 
-It uses Svelte & Vite under the hood for automatic HMR.
+The settings are saved in the page address, so a particular Bible can be shared.
 
-To build the code run,
-
-```bash
-pnpm run build
-```
-
-## Future Ideas
-
-### Auto linking "Today" button
-
-In the future, there could be a script that runs every day that updates the pdf so that all links to /today would be converted to the actual date (like /2024-1-1).
-
-That way you could always click on a "Today" button to take you to the right page.
-
-Here's a sample command. This command just needs to be run every day once a day.
+## Checking the text
 
 ```bash
- sed -i 's/OLD_TEXT/NEW_TEXT/g' PDF_NAME.pdf
- sed -i 's/\/today/\/2024-1-1/g' PDF_NAME.pdf
+pnpm test
 ```
 
-### Insert events from ICS file
+The tests check the source files against their recorded checksums, then build every
+book with the app's own code under several settings, and compare every verse and heading
+with a second, separately written reader of the source files. They also check that
+splitting a paragraph between pages never changes its text.
 
-Add an input to add a link to a public ICS file that could pull in events into the calendar.
+To check a PDF you have printed:
+
+```bash
+pnpm verify-pdf path/to/bible.pdf
+```
+
+If you printed with changed settings, pass the `settings` value from the page address:
+
+```bash
+pnpm verify-pdf path/to/bible.pdf --settings '{"edition":"eng-kjv","showPreface":true}'
+```
+
+It reads the text of every page's text area and checks that every verse and heading
+appears exactly, whole and in order.
+
+## How it works
+
+- `src/lib/bible/usfm.ts` reads the USFM files.
+- `src/lib/bible/layout.ts` turns books into blocks and renders them to HTML.
+- `src/lib/bible/paginate.ts` measures the text in the browser and splits it into
+  pages, only where a line already starts.
+- `src/lib/bible/document.ts` builds the list of pages.
+
+## Credits
+
+Based on the Remarkably Organized planner by Brian Schwabauer (MIT License). Scripture text courtesy of the Crosswire Bible Society
+and eBible.org.

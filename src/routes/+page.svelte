@@ -1,133 +1,538 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import { replaceState } from '$app/navigation';
+	import { slide } from 'svelte/transition';
+	import SettingsIcon from '~icons/fa/cog';
+	import LoadingIcon from '~icons/eos-icons/bubble-loading';
+	import '$lib/bible/text.scss';
+	import BiblePageView from '$lib/bible/components/BiblePageView.svelte';
+	import HelpModal from './HelpModal.svelte';
+	import { loadEdition } from '$lib/bible/edition';
+	import {
+		buildDocument,
+		PAGE,
+		textMetrics,
+		type BibleDocument,
+	} from '$lib/bible/document';
+	import {
+		BibleSettings,
+		changedOptions,
+		parseOptions,
+		type BibleOptions,
+	} from '$lib/bible/settings.svelte';
+	import {
+		googleFontsURL,
+		hebrewFont,
+		loadFonts,
+		navFonts,
+		textFonts,
+		titleFonts,
+	} from '$lib/bible/fonts';
+
+	const settings = new BibleSettings(parseOptions(page.url.searchParams.get('settings')));
+	const options = $derived(settings.options);
+
+	let showHelp = $state(page.url.searchParams.get('help') !== '0');
+	let showMenu = $state(true);
+	let enableHighResolution = $state(page.url.searchParams.has('highres'));
+
+	let doc = $state.raw<BibleDocument | null>(null);
+	let docOptions = $state.raw<BibleOptions | null>(null);
+	let progress = $state({ label: 'Loading', done: 0, total: 1 });
+	let error = $state('');
+	let measure: HTMLDivElement | undefined = $state();
+
+	const metrics = $derived(textMetrics(options));
+	const fontURL = $derived(
+		googleFontsURL([
+			...new Set([options.textFont, options.titleFont, options.navFont, hebrewFont]),
+		]),
+	);
+
+	/** Classes that turn the text options on. They change looks, never letters. */
+	function flowClasses(o: BibleOptions) {
+		return [
+			o.justify ? 'justify' : '',
+			o.addedWords === 'italic' ? 'add-italic' : '',
+			o.wordsOfJesus === 'bold' ? 'wj-bold' : '',
+			o.divineName === 'small-caps' ? 'nd-small-caps' : '',
+		]
+			.filter(Boolean)
+			.join(' ');
+	}
+
+	// Keep the settings in the URL so a Bible can be shared.
+	// The first run only reads the settings that came from the URL, so it skips writing.
+	let urlInitialized = false;
+	$effect(() => {
+		const changed = changedOptions(options);
+		if (!urlInitialized) {
+			urlInitialized = true;
+			return;
+		}
+		const url = new URL(document.location.href);
+		if (changed) url.searchParams.set('settings', JSON.stringify(changed));
+		else url.searchParams.delete('settings');
+		if (url.href !== document.location.href) replaceState(url, {});
+	});
+	$effect(() => {
+		const url = new URL(document.location.href);
+		if (enableHighResolution === url.searchParams.has('highres')) return;
+		if (enableHighResolution) url.searchParams.set('highres', '');
+		else url.searchParams.delete('highres');
+		replaceState(url, {});
+	});
+
+	// Print page size.
+	$effect(() => {
+		let element = document.getElementById('page-resolution-style');
+		if (!element) {
+			element = document.createElement('style');
+			element.id = 'page-resolution-style';
+			document.head.appendChild(element);
+		}
+		const width = enableHighResolution ? PAGE.width * 2 : PAGE.width;
+		const height = enableHighResolution ? PAGE.height * 2 : PAGE.height;
+		element.innerHTML = `@page {size: ${width}px ${height}px; margin: 0;}`;
+	});
+
+	// Typeset again whenever an option changes.
+	let run = 0;
+	$effect(() => {
+		const snapshot = $state.snapshot(options) as BibleOptions;
+		const container = measure;
+		if (!container || showHelp) return;
+		const id = ++run;
+		const timer = setTimeout(async () => {
+			try {
+				error = '';
+				progress = { label: 'Loading fonts', done: 0, total: 1 };
+				await loadFonts(
+					snapshot.textFont,
+					snapshot.titleFont,
+					snapshot.navFont,
+					snapshot.textSize,
+				);
+				if (id !== run) return;
+				progress = { label: 'Reading the source text', done: 0, total: 1 };
+				const edition = await loadEdition(snapshot.edition);
+				if (id !== run) return;
+				const result = await buildDocument(
+					edition,
+					snapshot,
+					container,
+					(label, done, total) => (progress = { label, done, total }),
+					() => id !== run,
+				);
+				if (id !== run || !result) return;
+				docOptions = snapshot;
+				doc = result;
+			} catch (e) {
+				console.error(e);
+				error = e instanceof Error ? e.message : String(e);
+			}
+		}, 250);
+		return () => clearTimeout(timer);
+	});
+
+	const busy = $derived(
+		!doc ||
+			(docOptions !== null && JSON.stringify(docOptions) !== JSON.stringify(options)),
+	);
+
+	function onHelpClose() {
+		showHelp = false;
+		const url = new URL(document.location.href);
+		url.searchParams.set('help', '0');
+		replaceState(url, {});
+	}
 </script>
 
-<main>
-	<section>
-		<h1>
-			<small>Remarkably Organized</small>
-			Planner
-		</h1>
-		<p>
-			Create a custom planner & organizer for the e-ink tablets like the Remarkable 2.
-		</p>
-		<a href="/planner{page.url.search}">Start Creating</a>
-	</section>
-	<section>
-		<img
-			src="/remarkably-organized-day-view.jpg?url"
-			alt="Remarkably Organized Planner - Day View" />
-	</section>
+<svelte:head>
+	<title>The Holy Bible · King James Version</title>
+	<link rel="preconnect" href="https://fonts.googleapis.com" />
+	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
+	<link rel="stylesheet" href={fontURL} />
+</svelte:head>
+
+{#if showHelp}<HelpModal onClose={onHelpClose} />{/if}
+
+{#if showMenu}
+	<div class="menu" transition:slide={{ duration: 200 }}>
+		<h2>Settings</h2>
+		<form onsubmit={(e) => e.preventDefault()}>
+			<h3>Edition</h3>
+			<div class="checkbox">
+				<input
+					type="checkbox"
+					id="apocrypha"
+					checked={options.edition === 'eng-kjv'}
+					onchange={(e) =>
+						(settings.options.edition = e.currentTarget.checked
+							? 'eng-kjv'
+							: 'eng-kjv2006')} />
+				<label for="apocrypha">Include the Apocrypha</label>
+			</div>
+			<div class="checkbox">
+				<input
+					type="checkbox"
+					id="preface"
+					disabled={options.edition !== 'eng-kjv'}
+					bind:checked={settings.options.showPreface} />
+				<label for="preface">
+					Include “The Translators to the Reader” (1611 preface, Apocrypha edition only)
+				</label>
+			</div>
+
+			<h3>Text</h3>
+			<fieldset>
+				<label for="addedWords">Words added by the translators</label>
+				<select id="addedWords" bind:value={settings.options.addedWords}>
+					<option value="italic">Italics</option>
+					<option value="plain">Plain</option>
+				</select>
+			</fieldset>
+			<fieldset>
+				<label for="divineName">LORD and GOD</label>
+				<select id="divineName" bind:value={settings.options.divineName}>
+					<option value="small-caps">As in a printed Bible (small capitals)</option>
+					<option value="source">Full capitals, as in the source</option>
+				</select>
+			</fieldset>
+			<fieldset>
+				<label for="wordsOfJesus">Words of Jesus</label>
+				<select id="wordsOfJesus" bind:value={settings.options.wordsOfJesus}>
+					<option value="bold">Bold</option>
+					<option value="plain">Plain</option>
+				</select>
+			</fieldset>
+			<div class="checkbox">
+				<input
+					type="checkbox"
+					id="headings"
+					bind:checked={settings.options.showHeadings} />
+				<label for="headings">
+					Show Psalm titles, Psalm 119 letters and other headings from the source
+				</label>
+			</div>
+			<div class="checkbox">
+				<input
+					type="checkbox"
+					id="pilcrows"
+					bind:checked={settings.options.showPilcrows} />
+				<label for="pilcrows">Show ¶ marks</label>
+			</div>
+
+			<h3>Layout</h3>
+			<fieldset>
+				<label for="verseLayout">Verses</label>
+				<select id="verseLayout" bind:value={settings.options.verseLayout}>
+					<option value="paragraphs">Paragraphs and poetry lines</option>
+					<option value="verse-per-line">One verse per line</option>
+				</select>
+			</fieldset>
+			<fieldset>
+				<label for="pageBreaks">New page at each</label>
+				<select id="pageBreaks" bind:value={settings.options.pageBreaks}>
+					<option value="book">Book</option>
+					<option value="chapter">Chapter</option>
+				</select>
+			</fieldset>
+			<fieldset>
+				<label for="chapterStyle">Chapter start</label>
+				<select id="chapterStyle" bind:value={settings.options.chapterStyle}>
+					<option value="drop-number">Large chapter number</option>
+					<option value="heading">Heading line (“Chapter 4”, “Psalm 62”)</option>
+				</select>
+			</fieldset>
+			<div class="checkbox">
+				<input type="checkbox" id="justify" bind:checked={settings.options.justify} />
+				<label for="justify">Line up both edges (no hyphens are added)</label>
+			</div>
+			<fieldset>
+				<label for="textSize">Text size</label>
+				<select id="textSize" bind:value={settings.options.textSize}>
+					{#each [13, 14, 15, 16, 17, 18, 20] as size}
+						<option value={size}>{size}px{size === 15 ? ' (default)' : ''}</option>
+					{/each}
+				</select>
+			</fieldset>
+
+			<h3>Fonts</h3>
+			<fieldset>
+				<label for="textFont">Bible text</label>
+				<select id="textFont" bind:value={settings.options.textFont}>
+					{#each textFonts as font}<option value={font}>{font}</option>{/each}
+				</select>
+			</fieldset>
+			<fieldset>
+				<label for="titleFont">Titles</label>
+				<select id="titleFont" bind:value={settings.options.titleFont}>
+					{#each titleFonts as font}<option value={font}>{font}</option>{/each}
+				</select>
+			</fieldset>
+			<fieldset>
+				<label for="navFont">Tabs</label>
+				<select id="navFont" bind:value={settings.options.navFont}>
+					{#each navFonts as font}<option value={font}>{font}</option>{/each}
+				</select>
+			</fieldset>
+
+			<h3>Navigation &amp; printing</h3>
+			<div class="checkbox">
+				<input
+					type="checkbox"
+					id="sideNavLeft"
+					bind:checked={settings.options.sideNavLeft} />
+				<label for="sideNavLeft">Show chapter tabs on the left</label>
+			</div>
+			<div class="checkbox">
+				<input type="checkbox" id="highres" bind:checked={enableHighResolution} />
+				<label for="highres">Print in high resolution (bigger file)</label>
+			</div>
+		</form>
+		<div class="actions">
+			{#if error}
+				<p class="error">Typesetting failed: {error}</p>
+			{:else if busy}
+				<p class="status">
+					Typesetting… {progress.label}
+					{#if progress.total > 1}({progress.done}/{progress.total}){/if}
+				</p>
+			{:else if doc}
+				<p class="status">{doc.pages.length} pages</p>
+			{/if}
+			<button class="export" disabled={busy} onclick={() => window.print()}>
+				Print to PDF
+			</button>
+		</div>
+	</div>
+{/if}
+<button onclick={() => (showMenu = !showMenu)} class="menu-trigger" aria-label="Settings">
+	<SettingsIcon />
+</button>
+
+<main
+	style:--doc-width="{PAGE.width}px"
+	style:--doc-height="{PAGE.height}px"
+	style:--sidenav-width="{PAGE.sideNav}px"
+	style:--topnav-height="{PAGE.topNav}px"
+	style:--pad-top="{PAGE.padTop}px"
+	style:--pad-bottom="{PAGE.padBottom}px"
+	style:--pad-side="{PAGE.padSide}px"
+	style:--text-width="{metrics.width}px"
+	style:--text-height="{metrics.height}px"
+	style:--lh="{metrics.lineHeight}px"
+	style:--text-size="{options.textSize}px"
+	style:--text-font="'{options.textFont}'"
+	style:--title-font="'{options.titleFont}'"
+	style:--nav-font="'{options.navFont}'"
+	class:side-nav-right={!options.sideNavLeft}
+	class:high-res={enableHighResolution}>
+	<!-- Off-screen copy of the text, used only to measure where pages break. -->
+	<div class="measure flow {flowClasses(options)}" bind:this={measure} aria-hidden="true">
+	</div>
+
+	{#if doc && docOptions}
+		{#each doc.pages as p (p.key)}
+			<BiblePageView
+				page={p}
+				{doc}
+				options={docOptions}
+				flowClass={flowClasses(docOptions)} />
+		{/each}
+	{:else}
+		<article class="loading">
+			<h1>Typesetting…</h1>
+			<p>{progress.label}</p>
+			<LoadingIcon font-size="3rem" />
+		</article>
+	{/if}
 </main>
 
 <style lang="scss">
 	main {
-		min-height: 100vh;
-		background-color: #333333;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		flex-wrap: wrap;
-		background-image: linear-gradient(
-			180deg,
-			hsl(227deg 87% 9%) 0%,
-			hsl(217deg 83% 16%) 29%,
-			hsl(208deg 80% 24%) 46%,
-			hsl(197deg 76% 31%) 60%,
-			hsl(188deg 72% 38%) 74%,
-			hsl(178deg 68% 45%) 87%,
-			hsl(168deg 64% 52%) 100%
-		);
-		@include desktop {
-			background-image: linear-gradient(
-				60deg,
-				hsl(227deg 87% 9%) 0%,
-				hsl(217deg 83% 16%) 29%,
-				hsl(208deg 80% 24%) 46%,
-				hsl(197deg 76% 31%) 60%,
-				hsl(188deg 72% 38%) 74%,
-				hsl(178deg 68% 45%) 87%,
-				hsl(168deg 64% 52%) 100%
-			); // https://www.joshwcomeau.com/gradient-generator?colors=030c2c|37d3b4&angle=180&colorMode=hsl&precision=5&easingCurve=0.2413793103448276|1.0002020474137931|0.6853448275862069|0.40106411637931033
+		--nav-bg: var(--fg-high);
+		--text: #424242;
+		--text-low: #696969;
+		--text-high: #000;
+	}
+	@media screen {
+		main {
+			overflow-y: auto;
+			overflow-x: hidden;
+			max-width: 100vw;
+			max-height: 100vh;
 		}
 	}
-	section {
-		display: flex;
+	.measure {
+		position: absolute;
+		left: -20000px;
+		top: 0;
+		width: var(--text-width);
+		visibility: hidden;
+		pointer-events: none;
+	}
+	:global(main > article) {
+		display: block;
+		position: relative;
+		background-color: var(--bg);
+		width: var(--doc-width);
+		height: var(--doc-height);
+		overflow: hidden;
+		content-visibility: auto;
+		contain-intrinsic-size: 1px var(--doc-height);
+	}
+	@media print {
+		:global(main.high-res > article) {
+			transform: scale(2);
+			transform-origin: top left;
+		}
+		:global(main.high-res > article:not(:nth-child(2))) {
+			margin-top: calc(var(--doc-height) * 2);
+		}
+	}
+	.loading {
+		display: flex !important;
 		flex-direction: column;
 		align-items: center;
 		justify-content: center;
-		width: calc(100% - 2rem);
-		max-width: 1200px;
-		padding: 1rem 0 0;
-		@include tablet {
-			padding: 2rem 1rem;
-		}
-		@include desktop {
-			width: 50%;
-		}
+		gap: 1rem;
 	}
 
-	h1 {
-		color: white;
+	.menu-trigger {
+		position: fixed;
+		bottom: 1rem;
+		right: 1rem;
+		z-index: 10;
+		background-color: var(--bg);
+		color: currentColor;
+		border-radius: 100%;
+		width: 3.5rem;
+		height: 3.5rem;
 		display: flex;
-		flex-direction: column;
 		align-items: center;
 		justify-content: center;
-		line-height: 1;
-		font-size: 5rem;
-		margin: 2rem 0 0;
+		font-size: 1.35em;
+		box-shadow: var(--shadow-4);
+		cursor: pointer;
+		&:hover {
+			color: black;
+		}
 		@include tablet {
-			font-size: 8rem;
+			right: 2rem;
 		}
-		@include desktop {
-			margin: 0;
+	}
+	.menu {
+		position: fixed;
+		bottom: 5rem;
+		right: 1rem;
+		background-color: var(--bg);
+		z-index: 10;
+		width: 400px;
+		max-width: calc(100vw - 2rem);
+		max-height: 80vh;
+		border-radius: var(--radius-5);
+		box-shadow: var(--shadow-4);
+		padding: 0 2rem 0;
+		overflow-y: auto;
+		overflow-x: hidden;
+		@include tablet {
+			right: 2rem;
 		}
-		small {
-			line-height: 1;
-			font-size: 1.5rem;
-			color: white;
-			opacity: 0.65;
-			@include tablet {
-				font-size: 2rem;
+		@include scrollbar;
+		&::-webkit-scrollbar-track-piece:start {
+			margin-top: var(--radius-5);
+		}
+		&::-webkit-scrollbar-track-piece:end {
+			margin-bottom: var(--radius-5);
+		}
+		h2 {
+			position: sticky;
+			top: 0;
+			background-color: var(--bg);
+			padding: 2rem 0 0.5rem;
+			color: var(--text);
+			z-index: 1;
+		}
+		h3 {
+			color: var(--text);
+			margin: 1rem 0 0;
+		}
+		.checkbox {
+			margin: 0 0 0 0.5rem;
+			display: flex;
+			gap: 0.5rem;
+			align-items: flex-start;
+			input {
+				margin-top: 0.25rem;
 			}
 		}
 	}
-
-	img {
-		max-width: min(100%, 900px);
-		max-height: 90vh;
-		border-radius: 20px;
-		object-fit: contain;
-		box-shadow: var(--shadow-5);
-	}
-
-	a {
+	form {
 		display: flex;
-		align-items: center;
-		justify-content: center;
-		background-color: #eeeeee;
-		color: black;
-		border-radius: 999px;
-		padding: 1rem 2rem;
-		font-size: 1.5rem;
-		&:hover {
-			background-color: white;
-		}
-		margin: 2rem 0 0;
-		@include tablet {
-			margin: 3rem 0 2rem;
+		flex-direction: column;
+		gap: 0.75rem;
+		margin: 0;
+		fieldset {
+			border: none;
+			display: flex;
+			flex-direction: column;
+			padding: 0;
+			margin: 0;
+			// Fieldsets are as wide as their widest content by default: keep them, and
+			// their dropdowns, inside the panel.
+			min-width: 0;
+			select {
+				width: 100%;
+				text-overflow: ellipsis;
+			}
+			label {
+				font-size: 0.75rem;
+				font-weight: 300;
+				margin: 0 0 0.1rem 0.25rem;
+			}
 		}
 	}
-	p {
-		max-width: 450px;
-		color: white;
-		opacity: 0.8;
-		text-align: center;
-		font-size: 1.2rem;
-		margin: 1rem auto 0;
-		@include tablet {
-			font-size: 1.5rem;
-			margin: 1rem auto 0;
+	.actions {
+		position: sticky;
+		bottom: 0;
+		background-color: white;
+		width: 100%;
+		padding: 0.75rem 0 1rem;
+		margin-top: 1rem;
+		.status,
+		.error {
+			font-size: 0.8rem;
+			margin: 0 0 0.5rem;
+			text-align: center;
+			color: var(--text-low);
+		}
+		.error {
+			color: var(--error-high);
+		}
+	}
+	button.export {
+		background-color: var(--action);
+		color: var(--action-text);
+		width: 100%;
+		border-radius: 999px;
+		padding: 0.75rem 1rem;
+		font-size: 1.25rem;
+		&:hover {
+			background-color: var(--action-high);
+			color: var(--action-text-high);
+		}
+		&:disabled {
+			background-color: var(--action-low);
+			cursor: progress;
+		}
+	}
+	@media print {
+		.menu,
+		.menu-trigger,
+		.measure {
+			display: none;
 		}
 	}
 </style>
