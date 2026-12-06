@@ -191,6 +191,15 @@ const APOC_BOOKS =
 		/\s+/,
 	);
 
+/** Every book code the app knows, front matter first, in the usual order. */
+export const BOOK_CODES = [
+	...FRONT_BOOKS,
+	...OT_BOOKS,
+	...APOC_BOOKS,
+	...NT_BOOKS,
+	...BACK_BOOKS,
+];
+
 /** Where a book belongs, from its code. */
 export function bookPlace(code: string): BookPlace {
 	if (OT_BOOKS.includes(code)) return 'OT';

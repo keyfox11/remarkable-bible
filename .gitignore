@@ -17,3 +17,6 @@ vite.config.ts.timestamp-*
 # Scripture text is downloaded from eBible.org when needed, never committed.
 /bible-source/ebible/*/
 /bible-source/ebible/*.part-*
+# Your own USFM files, used by the app but never committed.
+/bible-source/local/*
+!/bible-source/local/README.md

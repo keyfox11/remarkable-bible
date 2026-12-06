@@ -1,5 +1,6 @@
 /**
- * Check a printed PDF against the eBible source.
+ * Check a printed PDF against its source: an eBible edition or a folder in
+ * `bible-source/local/`.
  *
  *   pnpm verify-pdf bible.pdf
  *   pnpm verify-pdf bible.pdf --settings '{"translation":"web","apocrypha":true}'
@@ -19,8 +20,10 @@ import {
 	buildEdition,
 	getTranslation,
 	includesApocrypha,
+	registerLocalEditions,
 	sourceFor,
 } from '../src/lib/bible/edition';
+import { localEditions } from '../src/lib/server/local';
 import { parseOptions } from '../src/lib/bible/settings.svelte';
 import { readExpected } from '../src/lib/bible/test/independent-reader';
 import { readEditionFiles } from '../src/lib/bible/test/source-files';
@@ -163,6 +166,8 @@ function matchFrom(
 	return j;
 }
 
+// The user's own folders in bible-source/local/ can be checked too.
+registerLocalEditions(localEditions());
 const translation = getTranslation(options.translation);
 const apocrypha = includesApocrypha(translation, options.apocrypha);
 const footnotes = options.footnotes && !translation.noFootnotes;

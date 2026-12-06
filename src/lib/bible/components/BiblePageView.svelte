@@ -206,18 +206,28 @@
 			<div class="content about">
 				<h2 class="page-heading">About this edition</h2>
 				<p><strong>{translation.name}</strong></p>
-				<p>{source.description}</p>
-				<p>
-					Scripture text from eBible.org, release of {doc.released}, edition
-					<code>{source.id}</code>
-					. The text is reproduced exactly as published. The typesetting adds only layout:
-					verse and chapter numbers, page breaks and links.
-				</p>
+				{#if source.description}<p>{source.description}</p>{/if}
+				{#if source.local}
+					<p>
+						Scripture text from USFM files supplied by the reader, dated {doc.released}.
+						The text is reproduced exactly as in those files. The typesetting adds only
+						layout: verse and chapter numbers, page breaks and links.
+					</p>
+				{:else}
+					<p>
+						Scripture text from eBible.org, release of {doc.released}, edition
+						<code>{source.id}</code>
+						. The text is reproduced exactly as published. The typesetting adds only layout:
+						verse and chapter numbers, page breaks and links.
+					</p>
+				{/if}
 				<p class="small">Settings: {settingsSummary}.</p>
-				<h3>Copyright</h3>
-				{#each translation.notices as notice}
-					<p class="small">{notice}</p>
-				{/each}
+				{#if translation.notices.length}
+					<h3>Copyright</h3>
+					{#each translation.notices as notice}
+						<p class="small">{notice}</p>
+					{/each}
+				{/if}
 				<h3>Thanks</h3>
 				<p class="small">
 					Page design based on the Remarkably Organized planner by Brian Schwabauer (MIT

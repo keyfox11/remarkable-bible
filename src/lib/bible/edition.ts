@@ -69,10 +69,13 @@ export interface SourceFeatures {
 }
 
 export interface Source {
-	id: SourceId;
-	/** eBible.org's description of the edition. */
+	/** An eBible.org edition's id, or `local-<folder>` for a folder of the user's own. */
+	id: string;
+	/** eBible.org's description of the edition, or the one in a local folder's `edition.json`. */
 	description: string;
 	features: SourceFeatures;
+	/** For the user's own files: the folder's name in `bible-source/local/`. */
+	local?: string;
 }
 
 const features = (list: string): SourceFeatures => {
@@ -307,6 +310,7 @@ export const translationGroups = [
 	'Modern',
 	'Old Testament only',
 	'New Testament only',
+	'Your own files',
 ] as const;
 export type TranslationGroup = (typeof translationGroups)[number];
 
@@ -328,9 +332,9 @@ export interface Translation {
 	name: string;
 	group: TranslationGroup;
 	/** The source without the Apocrypha. */
-	base: SourceId;
+	base: string;
 	/** The source with the Apocrypha, if it is a different one. */
-	withApocrypha?: SourceId;
+	withApocrypha?: string;
 	/**
 	 * The Apocrypha cannot be left out: some books are only there, such as Esther and
 	 * Daniel with their Greek parts in a Catholic or Septuagint edition.
@@ -639,13 +643,23 @@ export function getTranslation(id: string): Translation {
 	return translations.find((t) => t.id === id) ?? translations[0];
 }
 
+/** The sources of the user's own folders, from `registerLocalEditions`. */
+const localSources: Record<string, Source> = {};
+
+/** A source by id: an eBible.org edition or one of the user's own folders. */
+export function getSource(id: string): Source {
+	const source = (sources as Record<string, Source>)[id] ?? localSources[id];
+	if (!source) throw new Error(`Unknown edition ${id}`);
+	return source;
+}
+
 /** The source used for a translation, with or without the Apocrypha. */
 export function sourceFor(translation: Translation, apocrypha: boolean): Source {
-	return sources[
+	return getSource(
 		includesApocrypha(translation, apocrypha) && translation.withApocrypha
 			? translation.withApocrypha
-			: translation.base
-	];
+			: translation.base,
+	);
 }
 
 /** Whether the Apocrypha is printed, given the reader's choice. */
@@ -655,11 +669,11 @@ export function includesApocrypha(translation: Translation, apocrypha: boolean) 
 
 /** Whether a translation has the Apocrypha at all. */
 export function hasApocrypha(translation: Translation) {
-	return !!translation.withApocrypha || sources[translation.base].features.apocrypha;
+	return !!translation.withApocrypha || getSource(translation.base).features.apocrypha;
 }
 
 export interface Edition {
-	source: SourceId;
+	source: string;
 	/** Prefaces, introductions and dedications, in the edition's order. */
 	front: Book[];
 	/** The books of the Bible: Old Testament, Apocrypha, New Testament. */
@@ -672,7 +686,7 @@ export interface Edition {
 
 /** Turn the files of one source into books, in order. */
 export function buildEdition(
-	source: SourceId,
+	source: string,
 	files: Record<string, string>,
 	released = '',
 ): Edition {
@@ -690,18 +704,27 @@ export function buildEdition(
 	};
 }
 
-const cache = new Map<SourceId, Promise<Edition>>();
+const cache = new Map<string, Promise<Edition>>();
 
 /**
  * Load and parse a source in the browser. The dev server downloads it from eBible.org
  * the first time (`src/routes/source/[id]/+server.ts`).
  */
-export function loadEdition(id: SourceId): Promise<Edition> {
+export function loadEdition(id: string): Promise<Edition> {
 	let promise = cache.get(id);
 	if (!promise) {
 		promise = (async () => {
 			const response = await fetch(`/source/${id}`);
-			if (!response.ok) throw new Error(await response.text());
+			if (!response.ok) {
+				const body = await response.text();
+				let message = body;
+				try {
+					message = JSON.parse(body).message ?? body;
+				} catch {
+					// Not JSON: show the text as it is.
+				}
+				throw new Error(message);
+			}
 			const { files, released } = (await response.json()) as {
 				files: Record<string, string>;
 				released: string;
@@ -712,6 +735,64 @@ export function loadEdition(id: SourceId): Promise<Edition> {
 		cache.set(id, promise);
 	}
 	return promise;
+}
+
+/** What an edition's files have, so settings it cannot use can be greyed out. */
+export function detectFeatures(edition: Edition): SourceFeatures {
+	const all = [...edition.front, ...edition.books, ...edition.back];
+	const items = all.flatMap((b) => b.blocks.flatMap((bl) => bl.items));
+	const styled = (style: string) =>
+		items.some((i) => i.k === 'text' && i.style.split(' ').includes(style));
+	const types = new Set<string>(all.flatMap((b) => b.blocks.map((bl) => bl.type)));
+	return {
+		add: styled('add'),
+		nd: styled('nd'),
+		wj: styled('wj'),
+		pilcrows: items.some((i) => i.k === 'pilcrow'),
+		headings: ['s1', 's2', 'ms1', 'ms2', 'd', 'qa', 'sp'].some((t) => types.has(t)),
+		references: ['r', 'sr', 'mr'].some((t) => types.has(t)),
+		frontMatter: edition.front.length > 0,
+		glossary: edition.back.length > 0,
+		footnotes: all.some((b) => b.footnotes.length > 0),
+		apocrypha: edition.books.some((b) => b.place === 'APOC'),
+	};
+}
+
+/** One of the user's own folders of USFM files, in `bible-source/local/<folder>/`. */
+export interface LocalEdition {
+	/** `local-<folder>`. */
+	id: string;
+	folder: string;
+	/** From `edition.json`, or the folder's name. */
+	name: string;
+	description: string;
+	/** Copyright and licence notices from `edition.json`, printed on the About page. */
+	notices: string[];
+	features: SourceFeatures;
+	/** Why the files cannot be used, if they cannot. */
+	error?: string;
+}
+
+/** Add the user's own folders to the translations, under "Your own files". */
+export function registerLocalEditions(editions: LocalEdition[]) {
+	for (const edition of editions) {
+		localSources[edition.id] = {
+			id: edition.id,
+			description: edition.description,
+			features: edition.features,
+			local: edition.folder,
+		};
+		const translation: Translation = {
+			id: edition.id,
+			name: edition.name,
+			group: 'Your own files',
+			base: edition.id,
+			notices: edition.notices,
+		};
+		const at = translations.findIndex((t) => t.id === edition.id);
+		if (at >= 0) translations[at] = translation;
+		else translations.push(translation);
+	}
 }
 
 export const testamentLabels = { OT: 'OT', APOC: 'APOC', NT: 'NT' } as const;

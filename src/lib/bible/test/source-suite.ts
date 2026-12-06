@@ -6,7 +6,7 @@
  * `sources-*.test.ts` files so that they run in parallel.
  */
 import { describe, expect, test } from 'vitest';
-import { buildEdition, sourceIds, sources, type SourceId } from '../edition';
+import { buildEdition, detectFeatures, sourceIds, sources, type SourceId } from '../edition';
 import { blockHTML, buildFlow, buildFootnoteFlow, type FlowBlock } from '../layout';
 import type { Book } from '../usfm';
 import { defaultOptions, type BibleOptions } from '../settings.svelte';
@@ -112,41 +112,29 @@ export async function testSources(part: number, parts: number) {
 	for (const id of ids) await testSource(id);
 }
 
-async function testSource(id: SourceId) {
+/**
+ * Test one edition. The user's own folders in `bible-source/local/` have no recorded
+ * counts or features, so only their text is compared.
+ */
+export async function testSource(id: SourceId | string) {
 	const files = await readEditionFiles(id);
+	const recorded = (sourceIds as readonly string[]).includes(id) ? (id as SourceId) : null;
 	describe(`${id}: every verse and heading is rendered exactly`, () => {
 		const edition = buildEdition(id, files);
 		const all = [...edition.front, ...edition.books, ...edition.back];
 
-		test('has the expected number of books, chapters and verses', () => {
+		test.runIf(recorded)('has the expected number of books, chapters and verses', () => {
 			const verses = edition.books.reduce(
 				(n, b) =>
 					n + b.blocks.flatMap((bl) => bl.items).filter((i) => i.k === 'verse').length,
 				0,
 			);
 			const chapters = edition.books.reduce((n, b) => n + b.chapters.length, 0);
-			expect([edition.books.length, chapters, verses]).toEqual(counts[id]);
+			expect([edition.books.length, chapters, verses]).toEqual(counts[recorded!]);
 		});
 
-		test('has the features recorded for it', () => {
-			const items = all.flatMap((b) => b.blocks.flatMap((bl) => bl.items));
-			const styled = (style: string) =>
-				items.some((i) => i.k === 'text' && i.style.split(' ').includes(style));
-			const types = new Set(all.flatMap((b) => b.blocks.map((bl) => bl.type)));
-			expect({
-				add: styled('add'),
-				nd: styled('nd'),
-				wj: styled('wj'),
-				pilcrows: items.some((i) => i.k === 'pilcrow'),
-				headings: ['s1', 's2', 'ms1', 'ms2', 'd', 'qa', 'sp'].some((t) =>
-					types.has(t as never),
-				),
-				references: ['r', 'sr', 'mr'].some((t) => types.has(t as never)),
-				frontMatter: edition.front.length > 0,
-				glossary: edition.back.length > 0,
-				footnotes: all.some((b) => b.footnotes.length > 0),
-				apocrypha: edition.books.some((b) => b.place === 'APOC'),
-			}).toEqual(sources[id].features);
+		test.runIf(recorded)('has the features recorded for it', () => {
+			expect(detectFeatures(edition)).toEqual(sources[recorded!].features);
 		});
 
 		for (const [name, partial] of optionSets) {

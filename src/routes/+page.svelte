@@ -14,6 +14,7 @@
 		sourceFor,
 		translationGroups,
 		translations,
+		type LocalEdition,
 	} from '$lib/bible/edition';
 	import {
 		buildDocument,
@@ -43,6 +44,12 @@
 	const translation = $derived(getTranslation(options.translation));
 	/** What the chosen edition has: settings it cannot use are greyed out. */
 	const features = $derived(availableFeatures(options));
+	/** Why the chosen folder of the user's own files cannot be used, if it cannot. */
+	const localError = $derived(
+		(page.data.local as LocalEdition[] | undefined)?.find(
+			(l) => l.id === options.translation,
+		)?.error,
+	);
 
 	let showHelp = $state(page.url.searchParams.get('help') !== '0');
 	let showMenu = $state(true);
@@ -182,7 +189,7 @@
 			<fieldset>
 				<label for="translation">Translation</label>
 				<select id="translation" bind:value={settings.options.translation}>
-					{#each translationGroups as group}
+					{#each translationGroups.filter( (g) => translations.some((t) => t.group === g), ) as group}
 						<optgroup label={group}>
 							{#each translations.filter((t) => t.group === group) as t (t.id)}
 								<option value={t.id}>{t.name}</option>
@@ -191,6 +198,11 @@
 					{/each}
 				</select>
 			</fieldset>
+			{#if localError}
+				<p class="local-error">
+					bible-source/local/{translation.id.replace(/^local-/, '')}: {localError}
+				</p>
+			{/if}
 			<div class="checkbox" class:unavailable={!features.apocrypha}>
 				<input
 					type="checkbox"
@@ -373,7 +385,7 @@
 			</div>
 		</form>
 		<div class="actions">
-			{#if error}
+			{#if error && !localError}
 				<p class="error">Typesetting failed: {error}</p>
 			{:else if busy}
 				<p class="status">
@@ -600,6 +612,11 @@
 		.error {
 			color: var(--error-high);
 		}
+	}
+	.local-error {
+		font-size: 0.8rem;
+		color: var(--error-high);
+		overflow-wrap: anywhere;
 	}
 	button.export {
 		background-color: var(--action);
