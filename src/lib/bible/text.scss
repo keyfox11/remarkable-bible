@@ -180,6 +180,56 @@
 		letter-spacing: 0.02em;
 	}
 
+	// A footnote's mark: small and raised like a verse number, and a link to the note.
+	.fn {
+		font-size: 0.6em;
+		line-height: 0;
+		vertical-align: 0.55em;
+		// Upright and semi-bold, as verse numbers: a font that is loaded before measuring.
+		font-style: normal;
+		font-weight: 600;
+		color: #444;
+		text-decoration: none;
+		padding: 0 0.08em;
+	}
+
+	// The footnotes appendix.
+	// Spaced by whole lines, so the notes below stay on the page's line grid.
+	.blk-fnbook {
+		font-family: var(--title-font), serif;
+		font-size: 1.05em;
+		text-align: center !important;
+		margin: var(--lh) 0 0;
+	}
+	.blk-fn {
+		font-size: 0.85em;
+		padding-left: 1.2em;
+		text-indent: -1.2em;
+		text-align: left !important;
+		text-align-last: auto !important;
+	}
+	// The link back to the text: the note's reference and mark.
+	.fnback {
+		font-weight: 700;
+		color: inherit;
+		text-decoration: none;
+		margin-right: 0.4em;
+	}
+	// Parts of a footnote, named after their markers.
+	.c-fq,
+	.c-fqa {
+		font-style: italic;
+	}
+	.c-fk,
+	.c-fl {
+		font-weight: 600;
+	}
+	.c-fv {
+		font-size: 0.75em;
+		line-height: 0;
+		vertical-align: 0.45em;
+	}
+
 	// Headings from the source.
 	.blk-d,
 	.blk-sp {

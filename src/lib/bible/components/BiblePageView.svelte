@@ -97,7 +97,10 @@
 			options.chapterStyle === 'drop-number'
 				? 'large chapter numbers'
 				: 'chapter headings',
-			'footnotes and cross-references not included',
+			f.footnotes && options.footnotes && !translation.noFootnotes
+				? `footnotes in an appendix, marked with ${options.footnoteMarks}`
+				: 'footnotes not included',
+			'cross-references not included',
 		]
 			.filter(Boolean)
 			.join(' · ');

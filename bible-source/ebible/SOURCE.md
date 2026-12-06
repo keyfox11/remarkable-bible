@@ -55,7 +55,7 @@ the tests say so.
 | `eng-lxx2012` | LXX2012 Septuagint | Old Testament + Apocrypha, front matter | Public domain |
 | `engtnt` | Tyndale New Testament | 27 books | Public domain |
 | `engemtv` | English Majority Text Version | 27 books, front matter | CC BY-NC-ND 4.0 |
-| `engtcent` | Text-Critical English New Testament | 27 books, introduction (no footnotes) | CC BY 4.0 |
+| `engtcent` | Text-Critical English New Testament | 27 books, introduction, footnotes | CC BY 4.0 |
 
 The T4T glossary file (`106-GLOeng-t4t.usfm`) holds only its `\id` line, so the app
 treats T4T as having no glossary.

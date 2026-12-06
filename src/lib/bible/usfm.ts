@@ -47,7 +47,9 @@ export type Inline =
 	 */
 	| { k: 'verse'; n: string; pub?: string }
 	/** The start of a table cell (`\tc1`, `\tc2`). Layout only. */
-	| { k: 'cell'; n: number };
+	| { k: 'cell'; n: number }
+	/** Where a footnote is called from: index into `Book.footnotes`. Layout only. */
+	| { k: 'note'; n: number };
 
 /** Paragraphs of scripture text. Text in them belongs to the verse before it. */
 export const BODY_TYPES = [
@@ -122,11 +124,18 @@ export interface Block {
 	items: Inline[];
 }
 
-export interface Note {
-	verseId: string;
-	kind: 'footnote' | 'cross-reference' | 'figure';
-	/** The note text with markup removed. Not shown in the PDF yet. */
-	text: string;
+/** A footnote (`\f ... \f*`). Its text is source text; the rest is where it belongs. */
+export interface Footnote {
+	/** Index in `Book.footnotes`, in source order. */
+	n: number;
+	/** The chapter it is in, or null before the first `\c`. */
+	chapter: number | null;
+	/** The verse it is in, or null outside verses. */
+	verse: string | null;
+	/** `\fr`: the reference the note gives for itself, e.g. "1:1". */
+	ref: string;
+	/** The note text. Its `\fq`, `\fqa` ... parts are styles named after their markers. */
+	items: Inline[];
 }
 
 export interface Title {
@@ -163,7 +172,7 @@ export interface Book {
 	chapterLabelWord: string | null;
 	chapterLabels: Record<number, string>;
 	blocks: Block[];
-	notes: Note[];
+	footnotes: Footnote[];
 }
 
 const OT_BOOKS =
@@ -226,12 +235,8 @@ const CHAR_STYLE_SET = new Set<string>(CHAR_STYLES);
 /** Lines that name or describe a file, not printed. `\periph` names a part of the front matter. */
 const METADATA_MARKERS = new Set(['id', 'ide', 'h', 'toc1', 'toc2', 'toc3', 'periph']);
 const TITLE_MARKER = /^mt([1-4])$/;
-/** Footnotes, cross-references and pictures with their captions: kept, not shown. */
-const NOTE_MARKERS: Record<string, Note['kind']> = {
-	f: 'footnote',
-	x: 'cross-reference',
-	fig: 'figure',
-};
+/** Cross-references, and pictures with their captions: not shown. */
+const SKIPPED_NOTES = new Set(['x', 'fig']);
 
 const MARKER = /\\(\+?)([a-z]+[0-9]*)(\*?)/g;
 
@@ -252,7 +257,7 @@ export function parseBook(source: string, file: string): Book {
 		chapterLabelWord: null,
 		chapterLabels: {},
 		blocks: [],
-		notes: [],
+		footnotes: [],
 	};
 
 	let chapter: number | null = null;
@@ -401,20 +406,20 @@ export function parseBook(source: string, file: string): Book {
 		} else if (CHAR_STYLE_SET.has(name)) {
 			styles.push(name);
 			eatSpace();
-		} else if (name in NOTE_MARKERS) {
+		} else if (name === 'f' || SKIPPED_NOTES.has(name)) {
 			const end = text.indexOf(`\\${name}*`, next);
 			if (end === -1) throw new Error(`${file}: unclosed \\${name}`);
-			const body = text.slice(next, end);
-			book.notes.push({
-				verseId: `${book.code}.${chapter}.${verse}`,
-				kind: NOTE_MARKERS[name],
-				text: body
-					.replace(/^\s*[+-]\s*/, '')
-					.replace(/\\[fx][or]\s+\S+\s*/, '')
-					.replace(/\\[a-z]+\*?\s?/g, '')
-					.replace(/\s+/g, ' ')
-					.trim(),
-			});
+			if (name === 'f') {
+				if (!target) throw new Error(`${file}: footnote outside of a paragraph`);
+				const note: Footnote = {
+					n: book.footnotes.length,
+					chapter,
+					verse,
+					...parseFootnote(text.slice(next, end), file),
+				};
+				book.footnotes.push(note);
+				target.push({ k: 'note', n: note.n });
+			}
 			next = end + name.length + 2;
 		} else {
 			throw new Error(`${file}: unknown marker \\${plus}${name}`);
@@ -431,6 +436,84 @@ export function parseBook(source: string, file: string): Book {
 	for (const title of book.titles) title.items = normalizeWhitespace(title.items);
 	book.name = navigationName(book.name, book.longName);
 	return book;
+}
+
+/** Markers that start a part of a footnote, and the style that part is shown in. */
+const FOOTNOTE_PARTS: Record<string, string> = {
+	ft: '', // the note's text
+	fq: 'fq', // a quotation from the verse
+	fqa: 'fqa', // an alternative translation
+	fk: 'fk', // a keyword
+	fl: 'fl', // a label, e.g. "Translator's Note"
+	fv: 'fv', // a verse number in the note
+	fw: 'fw', // the witness, e.g. a manuscript
+	fp: '', // a new paragraph in the note
+	xo: '', // a reference written in the note
+	xt: 'xt', // a reference to another passage, often left open until the next part
+};
+
+/**
+ * Read a footnote's body, from after `\f` to before `\f*`: its caller (`+`, `-` or a
+ * mark), its `\fr` reference, and its text. The text keeps every letter; markers are
+ * removed and become styles, and Strong's numbers are removed as in the verse text.
+ */
+export function parseFootnote(body: string, file: string) {
+	const caller = /^\s*(\S+)\s?/.exec(body);
+	if (!caller) throw new Error(`${file}: footnote without a caller`);
+	let rest = body.slice(caller[0].length);
+	let ref = '';
+	const fr = /^\\fr ([^\\]*)/.exec(rest);
+	if (fr) {
+		ref = fr[1].trim();
+		rest = rest.slice(fr[0].length);
+	}
+	const items: Inline[] = [];
+	let part = '';
+	const styles: string[] = [];
+	let inWordAttributes = false;
+	const add = (value: string) => {
+		if (!value || inWordAttributes) return;
+		const bar = value.indexOf('|');
+		if (bar !== -1 && styles.at(-1) === 'w') {
+			value = value.slice(0, bar);
+			inWordAttributes = true;
+		}
+		const style = [...new Set([part, ...styles.filter((st) => st !== 'w')])]
+			.filter(Boolean)
+			.sort()
+			.join(' ');
+		if (value) items.push({ k: 'text', text: value, style });
+	};
+	const marker = /\\(\+?)([a-z]+[0-9]*)(\*?)/g;
+	let pos = 0;
+	let m: RegExpExecArray | null;
+	while ((m = marker.exec(rest))) {
+		add(rest.slice(pos, m.index));
+		pos = marker.lastIndex;
+		const [, , name, close] = m;
+		// One space ends an opening marker. After a closing marker, a space is text.
+		if (!close && rest[pos] === ' ') pos++;
+		marker.lastIndex = pos;
+		if (name in FOOTNOTE_PARTS) {
+			// `\fq*` and the like end their part; the note text goes on.
+			part = close ? '' : FOOTNOTE_PARTS[name];
+		} else if (name === 'w' || CHAR_STYLE_SET.has(name)) {
+			if (close) {
+				const top = styles.pop();
+				if (top !== name)
+					throw new Error(`${file}: \\${name}* closes \\${top} in a footnote`);
+				if (name === 'w') inWordAttributes = false;
+			} else {
+				styles.push(name);
+			}
+		} else {
+			throw new Error(`${file}: unknown marker \\${name} in a footnote`);
+		}
+	}
+	add(rest.slice(pos));
+	if (styles.length)
+		throw new Error(`${file}: unclosed \\${styles.join(', \\')} in a footnote`);
+	return { ref, items: normalizeWhitespace(items) };
 }
 
 const SMALL_WORDS = new Set(['of', 'the', 'and', 'to', 'in', 'a', 'an', 'on', 'for']);
@@ -468,6 +551,7 @@ export function navigationName(short: string, long: string) {
 function normalizeWhitespace(items: Inline[]): Inline[] {
 	const out: Inline[] = [];
 	let lastEndsWithSpace = true; // start of block: drop leading space
+	let spaceOwed = false;
 	for (const item of items) {
 		if (item.k === 'verse') {
 			trimEnd(out);
@@ -479,13 +563,28 @@ function normalizeWhitespace(items: Inline[]): Inline[] {
 			out.push(item);
 			continue;
 		}
+		if (item.k === 'note') {
+			// A footnote's mark goes against the word before it: "God\u1d43 created", not
+			// "God \u1d43created". The space moves after the mark; the text is the same.
+			const prev = out.at(-1);
+			if (prev && prev.k === 'text' && prev.text.endsWith(' ')) {
+				prev.text = prev.text.slice(0, -1);
+				if (!prev.text) out.pop();
+				spaceOwed = true;
+				lastEndsWithSpace = false;
+			}
+			out.push(item);
+			continue;
+		}
 		let value = item.text.replace(/\s+/g, ' ');
+		if (spaceOwed && !value.startsWith(' ')) value = ' ' + value;
+		spaceOwed = false;
 		if (lastEndsWithSpace) value = value.replace(/^ /, '');
 		if (!value) continue;
 		lastEndsWithSpace = value.endsWith(' ');
-		const prev = out.at(-1);
-		if (prev && prev.k === 'text' && item.k === 'text' && prev.style === item.style) {
-			prev.text += value;
+		const last = out.at(-1);
+		if (last && last.k === 'text' && item.k === 'text' && last.style === item.style) {
+			last.text += value;
 		} else {
 			out.push({ ...item, text: value });
 		}
@@ -498,12 +597,12 @@ function trimEnd(out: Inline[]) {
 	while (out.length) {
 		const last = out[out.length - 1];
 		if (last.k === 'verse') return;
-		if (last.k === 'cell') {
-			// Look past a cell start for the text before it.
-			const index = out.findLastIndex((i) => i.k !== 'cell');
+		if (last.k === 'cell' || last.k === 'note') {
+			// Look past a cell start or footnote mark for the text before it.
+			const index = out.findLastIndex((i) => i.k !== 'cell' && i.k !== 'note');
 			if (index === -1) return;
 			const item = out[index];
-			if (item.k === 'verse' || item.k === 'cell') return;
+			if (item.k === 'verse' || item.k === 'cell' || item.k === 'note') return;
 			item.text = item.text.replace(/ $/, '');
 			if (!item.text) out.splice(index, 1);
 			else return;

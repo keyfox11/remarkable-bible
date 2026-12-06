@@ -2,7 +2,13 @@
  * Builds the list of pages for the whole PDF.
  */
 import { getTranslation, includesApocrypha, type Edition } from './edition';
-import { blockHTML, buildFlow, buildTitleBlocks, type FlowBlock } from './layout';
+import {
+	blockHTML,
+	buildFlow,
+	buildFootnoteFlow,
+	buildTitleBlocks,
+	type FlowBlock,
+} from './layout';
 import { paginateFlow } from './paginate';
 import type { BibleOptions } from './settings.svelte';
 import type { Book, Testament } from './usfm';
@@ -133,7 +139,7 @@ export async function buildDocument(
 	const books = edition.books.filter((b) => apocrypha || b.place !== 'APOC');
 	const front = options.frontMatter ? edition.front : [];
 	const back = options.glossary ? edition.back : [];
-	const total = books.length + front.length + back.length;
+	const total = books.length + front.length + back.length + (options.footnotes ? 1 : 0);
 	let done = 0;
 
 	/** Front and back matter: text pages with no chapter tabs. */
@@ -180,7 +186,7 @@ export async function buildDocument(
 					kind: 'book',
 					key: `book-${book.code}`,
 					book: info,
-					titleHTML: buildTitleBlocks(book)
+					titleHTML: buildTitleBlocks(book, options)
 						.map((b, i) => blockHTML(b, i, undefined, undefined, false))
 						.join(''),
 				});
@@ -198,13 +204,36 @@ export async function buildDocument(
 			done++;
 		}
 	}
+	// Footnotes go after the last book, before the glossary and appendices.
+	let footnotes: PartInfo | null = null;
+	if (options.footnotes) {
+		onProgress('Footnotes', done, total);
+		await nextFrame();
+		if (isCancelled()) return null;
+		const blocks = buildFootnoteFlow([...front, ...books, ...back], options);
+		if (blocks.length) {
+			footnotes = { code: 'FOOTNOTES', name: 'Footnotes' };
+			const part = footnotes;
+			pagesFromFlow(container, blocks, options, 'footnotes').forEach((p, i) =>
+				pages.push({
+					kind: 'text',
+					book: null,
+					part,
+					...p,
+					chapter: null,
+					id: i === 0 ? part.code : undefined,
+				}),
+			);
+		}
+		done++;
+	}
 	for (const book of back) if (!(await addPart(book))) return null;
 	onProgress('Done', total, total);
 	return {
 		pages,
 		testaments,
 		front: front.map(partInfo),
-		back: back.map(partInfo),
+		back: [...(footnotes ? [footnotes] : []), ...back.map(partInfo)],
 		released: edition.released,
 	};
 }

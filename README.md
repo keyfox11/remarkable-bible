@@ -88,13 +88,13 @@ every edition and its licence.
 
 - Tyndale New Testament 1534
 - English Majority Text Version
-- Text-Critical English New Testament (text only, no footnotes)
+- Text-Critical English New Testament
 
 Each translation's copyright or licence notice is printed on the About page.
 
 **The source files are the only authority for the text. Never edit them.** The app
-removes markup only (USFM markers, Strong's numbers, footnotes, cross-references, and
-pictures with their captions).
+removes markup only (USFM markers, Strong's numbers, cross-references, and pictures
+with their captions). Footnotes are left out unless you turn them on.
 Settings change how the text looks, never its letters:
 
 - Styling only: italics for words the translators added, the printed-Bible LORD (small
@@ -102,7 +102,9 @@ Settings change how the text looks, never its letters:
   as small capitals in the source (`\sc`) is shown as written.
 - No hyphens are added. A line may break after a hyphen or dash that is already in the
   source, such as "Beth-el".
-- Footnotes and cross-references are not printed.
+- Footnotes, when turned on, are printed whole in an appendix (see below). Only a small
+  mark is added to the text, where the source calls the note. Cross-references are not
+  printed.
 
 ## Why is ______ not an option?
 
@@ -159,6 +161,22 @@ The settings panel chooses:
   and a large number or a heading line at the start of each chapter.
 - **Look**: the text font and size, the title and tab fonts, tabs on the left or the
   right, a dark cover, the translation's name on the cover, and a high-resolution PDF.
+- **Footnotes**: off by default. When on, each note the source calls gets a small mark
+  in the text, letters (a, b, c, starting again at each chapter) or numbers (1, 2, 3,
+  through each book). The mark links to the note in a Footnotes appendix after the last
+  book, where the notes are listed under book headings by chapter and verse. Each note
+  links back to its mark. Notes in the front matter and glossary are included. The NET
+  Bible's notes are never printed, because its free licence covers the text only.
+  Only the notes in the eBible.org files are printed, and some editions have notes in
+  only part of the Bible:
+  - KJV: Old Testament only (none in the Apocrypha or New Testament).
+  - Wycliffe: Old Testament and Apocrypha, and one in the New Testament.
+  - Revised Version: Apocrypha and New Testament only.
+  - American Standard Version: New Testament only, 16 notes.
+  - Translation for Translators and the English Majority Text Version: a handful of
+    notes.
+
+  Editions with no notes at all have the setting greyed out.
 
 The page preview updates after each change. The settings are saved in the page address,
 so a particular Bible can be shared.
@@ -177,8 +195,9 @@ pnpm test
 The tests download any edition not already here (about 80 MB to download and
 450 MB unzipped for all of them, the first time). They check each edition's book, chapter and verse counts, then build every book of
 every edition with the app's own code under several settings, and compare every verse
-and heading
-with a second, separately written reader of the source files. They also check that
+and heading, and the text of every footnote,
+with a second, separately written reader of the source files. With footnotes on, they
+also check that every mark and its note link to each other. They also check that
 splitting a paragraph between pages never changes its text, and that small capitals are
 only used on letters that are capitals in the source.
 
@@ -195,7 +214,8 @@ pnpm verify-pdf path/to/bible.pdf --settings '{"translation":"web","apocrypha":t
 ```
 
 It reads the text of every page's text area and checks that every verse and heading
-appears exactly, whole and in order.
+appears exactly, whole and in order. With footnotes on, it also checks every note in the
+appendix, and allows only a footnote mark where a note was called.
 
 ## How it works
 

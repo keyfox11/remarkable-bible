@@ -16,12 +16,38 @@ export interface ExpectedBook {
 	chapterLabels: string[];
 	/** Numbers a chapter or verse is printed with (`\cp`, `\vp`), e.g. "12a". */
 	printedNumbers: string[];
+	/** The text of each footnote in printed text, in order (not its `\fr` reference). */
+	footnotes: string[];
 }
 
 export interface ExpectedOptions {
 	showPilcrows: boolean;
 	showHeadings: boolean;
 	parallelRefs: boolean;
+	/**
+	 * What to put in the text where a footnote is called from. Nothing by default; the
+	 * PDF check puts a placeholder there, because the PDF has the footnote's mark.
+	 */
+	noteMark?: string;
+}
+
+const NOTE = /\uE000(\d+)\uE001/g;
+
+/** A footnote's text: no caller, no `\fr` reference, no markers, no Strong's numbers. */
+function footnoteText(body: string) {
+	return (
+		body
+			.replace(/^\s*\S+\s?/, '')
+			.replace(/^\\fr [^\\]*/, '')
+			// the note's own markers (`\ft`, `\fq*` ...) first: one may stand inside `\w`
+			.replace(/\\\+?f[a-z]+\*/g, '')
+			.replace(/\\\+?f[a-z]+ ?/g, '')
+			.replace(/\\\+?w ([^|\\]*)\|[^\\]*\\\+?w\*/g, '$1')
+			.replace(/\\\+?[a-z]+\d*\*/g, '')
+			.replace(/\\\+?[a-z]+\d* ?/g, '')
+			.replace(/\s+/g, ' ')
+			.trim()
+	);
 }
 
 const PARAGRAPH_MARKERS = [
@@ -136,7 +162,8 @@ function clean(text: string, options: ExpectedOptions) {
 		.replace(new RegExp(`\\\\\\+?(?:${CHARACTER_MARKERS})\\*`, 'g'), '')
 		.replace(new RegExp(`\\\\\\+?(?:${CHARACTER_MARKERS})(?: |(?=\\s)|$)`, 'g'), '')
 		// a verse number printed inside the text is kept as text
-		.replace(/\\vp ([^\\]*)\\vp\*/g, '$1');
+		.replace(/\\vp ([^\\]*)\\vp\*/g, '$1')
+		.replace(NOTE, options.noteMark ?? '');
 	if (!options.showPilcrows) out = out.replace(/¶\s*/g, '');
 	if (/\\/.test(out)) throw new Error(`Unremoved marker in: ${out}`);
 	return out.replace(/\s+/g, ' ').trim();
@@ -147,10 +174,18 @@ export function readExpected(source: string, options: ExpectedOptions): Expected
 		...source.matchAll(/\\cp (\S+)/g),
 		...source.matchAll(/\\v \S+ \\vp ([^\\]*)\\vp\*/g),
 	].map((m) => m[1].trim());
+	const notes: string[] = [];
 	const text = source
 		.replace(/^﻿/, '')
-		// footnotes and cross-references are not scripture text and are not shown
-		.replace(/\\f .*?\\f\*/gs, '')
+		// footnotes are read on their own; a placeholder keeps their place in the text
+		.replace(/\\f (.*?)\\f\*/gs, (_, body: string) => {
+			const note = footnoteText(body);
+			// A note with no text (only a mark and a reference) is not printed.
+			if (!note) return '';
+			notes.push(note);
+			return `\uE000${notes.length - 1}\uE001`;
+		})
+		// cross-references are not shown
 		.replace(/\\x .*?\\x\*/gs, '')
 		// pictures are not printed, and their captions with them
 		.replace(/\\fig .*?\\fig\*/gs, '')
@@ -166,6 +201,11 @@ export function readExpected(source: string, options: ExpectedOptions): Expected
 		others: [],
 		chapterLabels: [],
 		printedNumbers,
+		footnotes: [],
+	};
+	/** The footnotes called from a piece of text that is printed. */
+	const shown = (piece: string) => {
+		for (const m of piece.matchAll(NOTE)) book.footnotes.push(notes[Number(m[1])]);
 	};
 	let chapter = '';
 	let verse: string | null = null;
@@ -189,8 +229,10 @@ export function readExpected(source: string, options: ExpectedOptions): Expected
 		} else if (marker === 'v') {
 			const v = /^(\S+)\s?([\s\S]*)$/.exec(rest)!;
 			verse = v[1];
+			shown(v[2]);
 			book.verses.set(`${book.code}.${chapter}.${verse}`, clean(v[2], options));
 		} else if (TEXT_PARAGRAPHS.has(marker)) {
+			shown(rest);
 			const body = clean(rest, options);
 			if (!body) continue;
 			if (verse) {
@@ -201,11 +243,14 @@ export function readExpected(source: string, options: ExpectedOptions): Expected
 			}
 		} else if (HEADINGS.has(marker)) {
 			const body = clean(rest, options);
+			if (options.showHeadings) shown(rest);
 			if (options.showHeadings && body) book.others.push({ kind: marker, text: body });
 		} else if (REFERENCES.has(marker)) {
 			const body = clean(rest, options);
+			if (options.parallelRefs) shown(rest);
 			if (options.parallelRefs && body) book.others.push({ kind: marker, text: body });
 		} else if (ALWAYS_SHOWN.has(marker)) {
+			shown(rest);
 			const body = clean(rest, options);
 			if (body) book.others.push({ kind: marker, text: body });
 		} else {

@@ -62,6 +62,8 @@ export interface SourceFeatures {
 	frontMatter: boolean;
 	/** A glossary, appendix or other back matter. */
 	glossary: boolean;
+	/** Footnotes. */
+	footnotes: boolean;
 	/** Apocrypha or Deuterocanon books. */
 	apocrypha: boolean;
 }
@@ -84,6 +86,7 @@ const features = (list: string): SourceFeatures => {
 		references: has.has('references'),
 		frontMatter: has.has('frontMatter'),
 		glossary: has.has('glossary'),
+		footnotes: has.has('footnotes'),
 		apocrypha: has.has('apocrypha'),
 	};
 };
@@ -94,13 +97,13 @@ export const sources: Record<SourceId, Source> = {
 		id: 'eng-kjv2006',
 		description:
 			'The King James Version or Authorized Version of the Holy Bible, using the standardized text of 1769, protocanon only.',
-		features: features('add nd wj pilcrows headings'),
+		features: features('add nd wj pilcrows headings footnotes'),
 	},
 	'eng-kjv': {
 		id: 'eng-kjv',
 		description:
 			'The King James Version or Authorized Version of the Holy Bible, using the standardized text of 1769, with Apocrypha/Deuterocanon.',
-		features: features('add nd wj pilcrows headings frontMatter apocrypha'),
+		features: features('add nd wj pilcrows headings frontMatter apocrypha footnotes'),
 	},
 	engkjvcpb: {
 		id: 'engkjvcpb',
@@ -117,7 +120,7 @@ export const sources: Record<SourceId, Source> = {
 	engwyc2017: {
 		id: 'engwyc2017',
 		description: "Wycliffe's Bible in modern spelling, with the Deuterocanon.",
-		features: features('add apocrypha'),
+		features: features('add apocrypha footnotes'),
 	},
 	engDRA: {
 		id: 'engDRA',
@@ -128,36 +131,36 @@ export const sources: Record<SourceId, Source> = {
 	'eng-rv': {
 		id: 'eng-rv',
 		description: 'The Revised Version of the Holy Bible (1895) with Apocrypha.',
-		features: features('add headings apocrypha'),
+		features: features('add headings apocrypha footnotes'),
 	},
 	'eng-asv': {
 		id: 'eng-asv',
 		description:
 			'The American Standard Version of the Holy Bible, first published in 1901.',
-		features: features('add headings frontMatter'),
+		features: features('add headings frontMatter footnotes'),
 	},
 	engwebp: {
 		id: 'engwebp',
 		description:
 			'The World English Bible, a public domain translation of the Holy Bible into modern English, without the Deuterocanon.',
-		features: features('wj headings frontMatter glossary'),
+		features: features('wj headings frontMatter glossary footnotes'),
 	},
 	engwebu: {
 		id: 'engwebu',
 		description:
 			'The World English Bible, a public domain translation of the Holy Bible into modern English, with the Deuterocanon.',
-		features: features('wj headings frontMatter glossary apocrypha'),
+		features: features('wj headings frontMatter glossary apocrypha footnotes'),
 	},
 	engwmb: {
 		id: 'engwmb',
 		description:
 			'The World Messianic Bible: the World English Bible as spoken among Messianic Jews, with Hebrew names.',
-		features: features('wj headings'),
+		features: features('wj headings footnotes'),
 	},
 	engbsb: {
 		id: 'engbsb',
 		description: 'The Holy Bible in English: Berean Standard Bible.',
-		features: features('headings references'),
+		features: features('headings references footnotes'),
 	},
 	engmsb: {
 		id: 'engmsb',
@@ -168,13 +171,13 @@ export const sources: Record<SourceId, Source> = {
 	engnet: {
 		id: 'engnet',
 		description: 'NET Bible®, New English Translation (NET).',
-		features: features('nd headings'),
+		features: features('nd headings footnotes'),
 	},
 	'eng-t4t': {
 		id: 'eng-t4t',
 		description:
 			'A Bible Translation for Bible Translators, which makes implied information explicit in the text as an aid to translators.',
-		features: features('add headings references frontMatter'),
+		features: features('add headings references frontMatter footnotes'),
 	},
 	engwebster: {
 		id: 'engwebster',
@@ -191,7 +194,7 @@ export const sources: Record<SourceId, Source> = {
 		id: 'engDBY',
 		description:
 			'The Holy Scriptures, a New Translation from the Original Languages by J. N. Darby.',
-		features: features('headings'),
+		features: features('headings footnotes'),
 	},
 	engasvbt: {
 		id: 'engasvbt',
@@ -203,25 +206,25 @@ export const sources: Record<SourceId, Source> = {
 		id: 'eng-web',
 		description:
 			'The World English Bible Classic edition, in American English, with the Apocrypha/Deuterocanon. It uses "Yahweh" for God\'s proper name in the Old Testament.',
-		features: features('wj headings frontMatter glossary apocrypha'),
+		features: features('wj headings frontMatter glossary apocrypha footnotes'),
 	},
 	engwebpb: {
 		id: 'engwebpb',
 		description:
 			'The World English Bible British Edition, a public domain translation of the Holy Bible into contemporary British/International English, without the Deuterocanon.',
-		features: features('wj headings frontMatter glossary'),
+		features: features('wj headings frontMatter glossary footnotes'),
 	},
 	'eng-webbe': {
 		id: 'eng-webbe',
 		description:
 			'The World English Bible British Edition, a public domain translation of the Holy Bible into contemporary British/International English, with the Apocrypha/Deuterocanon.',
-		features: features('wj headings frontMatter glossary apocrypha'),
+		features: features('wj headings frontMatter glossary apocrypha footnotes'),
 	},
 	'eng-web-c': {
 		id: 'eng-web-c',
 		description:
 			'The World English Bible with the Catholic book set. Esther and Daniel include the sections translated from the Greek Septuagint.',
-		features: features('wj headings frontMatter apocrypha'),
+		features: features('wj headings frontMatter apocrypha footnotes'),
 	},
 	englsv: {
 		id: 'englsv',
@@ -237,24 +240,24 @@ export const sources: Record<SourceId, Source> = {
 		id: 'engULB',
 		description:
 			'The Holy Bible in English, Unlocked Literal Bible: an open-licensed update of the ASV that keeps close to the word order and structure of the originals.',
-		features: features('headings'),
+		features: features('headings footnotes'),
 	},
 	engfbv: {
 		id: 'engfbv',
 		description:
 			'The Holy Bible in the Free Bible Version translation in American English.',
-		features: features('headings'),
+		features: features('headings footnotes'),
 	},
 	engojb: {
 		id: 'engojb',
 		description: 'The Orthodox Jewish Bible: Tanakh and Orthodox Jewish Brit Chadasha.',
-		features: features('add nd headings'),
+		features: features('add nd headings footnotes'),
 	},
 	engoebus: {
 		id: 'engoebus',
 		description:
 			'The Holy Bible, Open English Bible translation, U. S. spelling edition. The translation is in progress: only some books of the Old Testament are finished.',
-		features: features('nd wj headings frontMatter'),
+		features: features('nd wj headings frontMatter footnotes'),
 	},
 	engjps: {
 		id: 'engjps',
@@ -271,13 +274,13 @@ export const sources: Record<SourceId, Source> = {
 		id: 'eng-Brenton',
 		description:
 			'Translation of the Greek Septuagint into English by Sir Lancelot Charles Lee Brenton, published in 1851.',
-		features: features('add headings frontMatter glossary apocrypha'),
+		features: features('add headings frontMatter glossary apocrypha footnotes'),
 	},
 	'eng-lxx2012': {
 		id: 'eng-lxx2012',
 		description:
 			'The Septuagint with Apocrypha, translated from Greek to English by Sir Lancelot C. L. Brenton and published in 1885, with some language updates (American English).',
-		features: features('add headings frontMatter apocrypha'),
+		features: features('add headings frontMatter apocrypha footnotes'),
 	},
 	engtnt: {
 		id: 'engtnt',
@@ -287,12 +290,12 @@ export const sources: Record<SourceId, Source> = {
 	engemtv: {
 		id: 'engemtv',
 		description: 'The New Testament, English Majority Text Version.',
-		features: features('add headings frontMatter'),
+		features: features('add headings frontMatter footnotes'),
 	},
 	engtcent: {
 		id: 'engtcent',
 		description: 'The New Testament based on the Byzantine Text.',
-		features: features('wj headings frontMatter'),
+		features: features('wj headings frontMatter footnotes'),
 	},
 };
 
@@ -335,6 +338,8 @@ export interface Translation {
 	apocryphaAlways?: boolean;
 	/** What the edition calls the Apocrypha, if not "The Apocrypha". */
 	apocryphaName?: string;
+	/** The licence does not cover the edition's notes, so footnotes are never printed. */
+	noFootnotes?: boolean;
 	/** The copyright and licence notices, as the publisher asks for them. */
 	notices: string[];
 }
@@ -496,6 +501,7 @@ export const translations: Translation[] = [
 		name: 'NET Bible',
 		group: 'Modern',
 		base: 'engnet',
+		noFootnotes: true,
 		notices: [
 			'The Scriptures quoted are from the NET Bible® http://netbible.com copyright ©1996, 2019 used with permission from Biblical Studies Press, L.L.C. All rights reserved.',
 			'The NET Bible notes are not included. For full copyright and permissions information see https://netbible.com/copyright/.',
@@ -622,7 +628,7 @@ export const translations: Translation[] = [
 			...ccBy(
 				'The Text-Critical English New Testament. Copyright © 2022 Robert Adam Boyd.',
 			),
-			'“The Text-Critical English New Testament” and “Byzantine Text Version” are trademarks of Robert Adam Boyd. The text-critical footnotes and pictures are not included in this PDF.',
+			'“The Text-Critical English New Testament” and “Byzantine Text Version” are trademarks of Robert Adam Boyd. The pictures are not included in this PDF.',
 		],
 	},
 ];
@@ -728,6 +734,9 @@ export function editionCharacters(edition: Edition): string {
 		for (const block of book.blocks)
 			for (const item of block.items) if ('text' in item) add(item.text);
 		for (const label of Object.values(book.chapterLabels)) add(label);
+		for (const note of book.footnotes)
+			for (const item of note.items) if ('text' in item) add(item.text);
+		for (const note of book.footnotes) add(note.ref);
 	}
 	return [...seen].join('');
 }

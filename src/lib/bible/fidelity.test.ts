@@ -49,6 +49,11 @@ describe('splitting a block between pages', () => {
 			}
 			if (seg.k === 'chap') return;
 			if (seg.k === 'cell') return;
+			// A footnote mark or link has no line starts of its own, as in the paginator.
+			if (seg.k === 'note' || seg.k === 'fnback') {
+				prev = (seg.k === 'note' ? seg.mark : seg.label).at(-1) ?? prev;
+				return;
+			}
 			const text = seg.k === 'vnum' ? seg.n : seg.text;
 			for (let off = 0; off < text.length; off++) {
 				const c = text[off];

@@ -41,6 +41,7 @@ export async function loadFonts(
 		`400 ${size}px "${textFont}"`,
 		`italic 400 ${size}px "${textFont}"`,
 		`600 ${size}px "${textFont}"`,
+		`italic 600 ${size}px "${textFont}"`,
 		`700 ${size}px "${textFont}"`,
 		`italic 700 ${size}px "${textFont}"`,
 		`400 ${size}px "${titleFont}"`,

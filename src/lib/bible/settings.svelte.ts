@@ -16,6 +16,10 @@ export interface BibleOptions {
 	frontMatter: boolean;
 	/** Add the edition's glossary and appendices at the back, if it has any. */
 	glossary: boolean;
+	/** Mark footnotes in the text and print them in an appendix, if the edition has them. */
+	footnotes: boolean;
+	/** Footnote marks: letters that start again each chapter, or numbers through a book. */
+	footnoteMarks: 'letters' | 'numbers';
 	/** Show parallel passage references under headings, if the edition has them. */
 	parallelRefs: boolean;
 	/** How `\add` words are shown. */
@@ -53,6 +57,8 @@ export const defaultOptions: BibleOptions = {
 	apocrypha: false,
 	frontMatter: false,
 	glossary: false,
+	footnotes: false,
+	footnoteMarks: 'letters',
 	parallelRefs: true,
 	addedWords: 'italic',
 	divineName: 'small-caps',
@@ -137,5 +143,6 @@ export function availableFeatures(options: BibleOptions): SourceFeatures {
 	return {
 		...features,
 		apocrypha: hasApocrypha(translation) && !translation.apocryphaAlways,
+		footnotes: features.footnotes && !translation.noFootnotes,
 	};
 }

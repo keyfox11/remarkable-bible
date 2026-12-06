@@ -7,7 +7,8 @@
  */
 import { describe, expect, test } from 'vitest';
 import { buildEdition, sourceIds, sources, type SourceId } from '../edition';
-import { blockHTML, buildFlow, type FlowBlock } from '../layout';
+import { blockHTML, buildFlow, buildFootnoteFlow, type FlowBlock } from '../layout';
+import type { Book } from '../usfm';
 import { defaultOptions, type BibleOptions } from '../settings.svelte';
 import { extractUnits } from './extract';
 import { readExpected } from './independent-reader';
@@ -60,9 +61,12 @@ const counts: Record<SourceId, [number, number, number]> = {
 const optionSets: [string, Partial<BibleOptions>][] = [
 	['default options', {}],
 	['parallel references hidden', { parallelRefs: false }],
-	['pilcrows hidden', { showPilcrows: false }],
-	['headings hidden', { showHeadings: false }],
-	['one verse per line', { verseLayout: 'verse-per-line' }],
+	['pilcrows hidden, footnotes', { showPilcrows: false, footnotes: true }],
+	['headings hidden, footnotes', { showHeadings: false, footnotes: true }],
+	[
+		'one verse per line, numbered footnotes',
+		{ verseLayout: 'verse-per-line', footnotes: true, footnoteMarks: 'numbers' },
+	],
 	[
 		'chapter headings, chapter page breaks',
 		{ chapterStyle: 'heading', pageBreaks: 'chapter' },
@@ -70,6 +74,7 @@ const optionSets: [string, Partial<BibleOptions>][] = [
 ];
 
 function compareBook(
+	book: Book,
 	blocks: FlowBlock[],
 	html: string,
 	source: string,
@@ -84,6 +89,21 @@ function compareBook(
 	}
 	expect(rendered.others.map((o) => o.text)).toEqual(expected.others.map((o) => o.text));
 	expect(blocks.length).toBeGreaterThan(0);
+
+	// Footnotes: every printed note's text, exactly and in order, in the appendix; every
+	// mark links to its note, and every note links back to its mark.
+	const appendix = buildFootnoteFlow([book], options);
+	const notesHTML = appendix.map((b, i) => blockHTML(b, i)).join('');
+	const notes = extractUnits(notesHTML).others.map((o) => o.text);
+	expect(notes).toEqual(options.footnotes ? expected.footnotes : []);
+	const links = (from: string, attr: string) =>
+		[...from.matchAll(new RegExp(`${attr}="#?(fn(?:ref)?-[^"]+)"`, 'g'))].map(
+			(m) => m[1],
+		);
+	const markIds = links(html, 'id').filter((id) => id.startsWith('fnref-'));
+	expect(links(html, 'href')).toEqual(markIds.map((id) => id.replace('fnref-', 'fn-')));
+	expect(links(notesHTML, 'id')).toEqual(links(html, 'href'));
+	expect(links(notesHTML, 'href')).toEqual(markIds);
 }
 
 /** Test every `parts`th edition, starting with number `part` (from 0). */
@@ -124,6 +144,7 @@ async function testSource(id: SourceId) {
 				references: ['r', 'sr', 'mr'].some((t) => types.has(t as never)),
 				frontMatter: edition.front.length > 0,
 				glossary: edition.back.length > 0,
+				footnotes: all.some((b) => b.footnotes.length > 0),
 				apocrypha: edition.books.some((b) => b.place === 'APOC'),
 			}).toEqual(sources[id].features);
 		});
@@ -134,7 +155,7 @@ async function testSource(id: SourceId) {
 				for (const book of all) {
 					const blocks = buildFlow(book, options, true);
 					const html = blocks.map((b, i) => blockHTML(b, i)).join('');
-					compareBook(blocks, html, files[book.file], options);
+					compareBook(book, blocks, html, files[book.file], options);
 				}
 			});
 		}

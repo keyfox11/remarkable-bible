@@ -274,6 +274,24 @@
 					bind:checked={settings.options.showPilcrows} />
 				<label for="pilcrows">Show ¶ marks</label>
 			</div>
+			<div class="checkbox" class:unavailable={!features.footnotes}>
+				<input
+					type="checkbox"
+					id="footnotes"
+					disabled={!features.footnotes}
+					bind:checked={settings.options.footnotes} />
+				<label for="footnotes">Mark footnotes and print them in an appendix</label>
+			</div>
+			<fieldset>
+				<label for="footnoteMarks">Footnote marks</label>
+				<select
+					id="footnoteMarks"
+					disabled={!features.footnotes || !settings.options.footnotes}
+					bind:value={settings.options.footnoteMarks}>
+					<option value="letters">Letters (a, b, c), from each chapter</option>
+					<option value="numbers">Numbers (1, 2, 3), through each book</option>
+				</select>
+			</fieldset>
 
 			<h3>Layout</h3>
 			<fieldset>

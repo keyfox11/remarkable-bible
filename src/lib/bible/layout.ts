@@ -12,9 +12,11 @@ import {
 	TITLE_TYPES,
 	REFERENCE_TYPES,
 	type Book,
+	type Block,
 	type BlockType,
 	type Inline,
 } from './usfm';
+import { getTranslation } from './edition';
 import type { BibleOptions } from './settings.svelte';
 
 export type Seg =
@@ -26,6 +28,10 @@ export type Seg =
 	| { k: 'chap'; n: string }
 	/** The start of a table cell. Layout only. */
 	| { k: 'cell'; n: number }
+	/** A footnote's mark in the text, linking to the note. Layout only. */
+	| { k: 'note'; id: string; mark: string }
+	/** A footnote's reference in the appendix, linking back to the text. Layout only. */
+	| { k: 'fnback'; id: string; label: string }
 	/** Source text. `unit` names the verse or heading it belongs to. */
 	| {
 			k: 'text';
@@ -36,7 +42,16 @@ export type Seg =
 			pil?: boolean;
 	  };
 
-export type FlowBlockType = BlockType | 'mt1' | 'mt2' | 'mt3' | 'mt4' | 'chead';
+export type FlowBlockType =
+	| BlockType
+	| 'mt1'
+	| 'mt2'
+	| 'mt3'
+	| 'mt4'
+	| 'chead'
+	/** In the footnotes appendix: a book's name, and one footnote. */
+	| 'fnbook'
+	| 'fn';
 
 export interface FlowBlock {
 	type: FlowBlockType;
@@ -97,6 +112,71 @@ const TITLE = new Set<string>(TITLE_TYPES);
 const INTRO = new Set<string>([...INTRO_TYPES, ...TITLE_TYPES]);
 
 /**
+ * True if a source block is printed with these options. Headings and parallel references
+ * can be hidden, unless they hold verses (a psalm title that is verse 1).
+ */
+export function blockShown(source: Block, options: BibleOptions) {
+	if (source.items.some((i) => i.k === 'verse')) return true;
+	if (HEADINGS.has(source.type)) return options.showHeadings;
+	if (REFERENCES.has(source.type)) return options.parallelRefs;
+	return true;
+}
+
+/** The element ids of a footnote's mark in the text and of its entry in the appendix. */
+export const footnoteIds = (book: string, n: number) => ({
+	mark: `fnref-${book}-${n}`,
+	note: `fn-${book}-${n}`,
+});
+
+/** "a" … "z", then "aa", "ab" … */
+export function letterMark(count: number) {
+	let out = '';
+	for (let n = count; n > 0; n = Math.floor((n - 1) / 26))
+		out = String.fromCharCode(97 + ((n - 1) % 26)) + out;
+	return out;
+}
+
+/**
+ * The mark of each printed footnote of a book, by its index: letters that start again
+ * at each chapter, or numbers through the book. Notes in hidden headings get none.
+ */
+export function footnoteMarks(book: Book, options: BibleOptions): Map<number, string> {
+	const marks = new Map<number, string>();
+	// Some licences do not cover an edition's notes (see `noFootnotes`).
+	if (!options.footnotes || getTranslation(options.translation).noFootnotes) return marks;
+	let count = 0;
+	let chapter: number | null = null;
+	const visit = (items: Inline[], inChapter: number | null) => {
+		for (const item of items) {
+			if (item.k !== 'note') continue;
+			// A note with no text (only a mark and a reference) is not printed.
+			if (!book.footnotes[item.n].items.length) continue;
+			if (options.footnoteMarks === 'letters' && inChapter !== chapter) {
+				chapter = inChapter;
+				count = 0;
+			}
+			count++;
+			marks.set(
+				item.n,
+				options.footnoteMarks === 'letters' ? letterMark(count) : String(count),
+			);
+		}
+	};
+	for (const title of book.titles) visit(title.items, null);
+	for (const block of book.blocks)
+		if (blockShown(block, options)) visit(block.items, block.chapter);
+	return marks;
+}
+
+/** The segment for a footnote's mark, or null if footnotes are not printed. */
+function noteSeg(book: Book, n: number, marks: Map<number, string>): Seg | null {
+	const mark = marks.get(n);
+	return mark === undefined
+		? null
+		: { k: 'note', id: footnoteIds(book.code, n).mark, mark };
+}
+
+/**
  * Build the blocks for one book's text.
  * @param withTitle put the book's main title first (one-chapter books, front matter)
  */
@@ -105,9 +185,10 @@ export function buildFlow(book: Book, options: BibleOptions, withTitle: boolean)
 	let extra = 0;
 	const nextExtraUnit = (kind: string) => `${book.code}~${kind}~${++extra}`;
 
+	const marks = footnoteMarks(book, options);
 	// Titles always get unit numbers first, so numbering does not depend on options.
 	extra = book.titles.length;
-	if (withTitle) blocks.push(...buildTitleBlocks(book));
+	if (withTitle) blocks.push(...buildTitleBlocks(book, options));
 
 	let verse: string | null = null;
 	let currentChapter: number | null = null;
@@ -150,10 +231,7 @@ export function buildFlow(book: Book, options: BibleOptions, withTitle: boolean)
 
 		// A heading may hold verses (a psalm title that is verse 1): that is verse text.
 		const verseHeading = isHeading && source.items.some((i) => i.k === 'verse');
-		if (!verseHeading) {
-			if (HEADINGS.has(source.type) && !options.showHeadings) continue;
-			if (REFERENCES.has(source.type) && !options.parallelRefs) continue;
-		}
+		if (!blockShown(source, options)) continue;
 
 		if (source.type === 'b' || source.type === 'ib') {
 			if (options.verseLayout === 'paragraphs') {
@@ -171,7 +249,7 @@ export function buildFlow(book: Book, options: BibleOptions, withTitle: boolean)
 		}
 
 		if (isHeading && !verseHeading) {
-			const segs = inlineSegs(source.items, unit, options);
+			const segs = inlineSegs(book, source.items, unit, options, marks);
 			// An empty heading prints nothing.
 			if (!segs.length) continue;
 			blocks.push({
@@ -236,6 +314,11 @@ export function buildFlow(book: Book, options: BibleOptions, withTitle: boolean)
 					segs.push({ k: 'cell', n: item.n });
 					continue;
 				}
+				if (item.k === 'note') {
+					const seg = noteSeg(book, item.n, marks);
+					if (seg) segs.push(seg);
+					continue;
+				}
 				if (item.k === 'pilcrow') {
 					if (options.showPilcrows) {
 						segs.push({
@@ -281,15 +364,20 @@ export function buildFlow(book: Book, options: BibleOptions, withTitle: boolean)
 }
 
 /** The book's main title lines (`\mt1` ... `\mt4`) as blocks. */
-export function buildTitleBlocks(book: Book): FlowBlock[] {
+export function buildTitleBlocks(book: Book, options: BibleOptions): FlowBlock[] {
+	const marks = footnoteMarks(book, options);
 	return book.titles.map((title, i) => ({
 		type: `mt${title.level}` as FlowBlockType,
 		cls: '',
-		segs: title.items.map((item): Seg => {
+		segs: title.items.flatMap((item): Seg[] => {
 			if (item.k === 'text')
-				return { k: 'text', text: item.text, unit: titleUnit(i), style: item.style };
+				return [{ k: 'text', text: item.text, unit: titleUnit(i), style: item.style }];
 			if (item.k === 'pilcrow')
-				return { k: 'text', text: item.text, unit: titleUnit(i), style: '', pil: true };
+				return [{ k: 'text', text: item.text, unit: titleUnit(i), style: '', pil: true }];
+			if (item.k === 'note') {
+				const seg = noteSeg(book, item.n, marks);
+				return seg ? [seg] : [];
+			}
 			throw new Error(`Unexpected ${item.k} in ${book.code} title`);
 		}),
 		chapter: null,
@@ -312,11 +400,22 @@ function splitAtVerses(items: Inline[]): Inline[][] {
 	return out;
 }
 
-function inlineSegs(items: Inline[], unit: string, options: BibleOptions): Seg[] {
+function inlineSegs(
+	book: Book,
+	items: Inline[],
+	unit: string,
+	options: BibleOptions,
+	marks: Map<number, string>,
+): Seg[] {
 	const segs: Seg[] = [];
 	for (const item of items) {
 		if (item.k === 'verse' || item.k === 'cell')
 			throw new Error(`Unexpected ${item.k} in heading ${unit}`);
+		if (item.k === 'note') {
+			const seg = noteSeg(book, item.n, marks);
+			if (seg) segs.push(seg);
+			continue;
+		}
 		if (item.k === 'pilcrow') {
 			if (options.showPilcrows)
 				segs.push({ k: 'text', text: item.text, unit, style: '', pil: true });
@@ -376,6 +475,9 @@ export function canStartLine(prev: string, c: string) {
 	return BREAK_AFTER.has(prev) || c === '\u2014';
 }
 
+const footnoteIdsFromMark = (id: string) => ({ note: id.replace(/^fnref-/, 'fn-') });
+const footnoteIdsFromNote = (id: string) => ({ mark: id.replace(/^fn-/, 'fnref-') });
+
 export const START: Pos = { seg: 0, off: 0 };
 export function endPos(block: FlowBlock): Pos {
 	return { seg: block.segs.length, off: 0 };
@@ -416,6 +518,13 @@ export function blockHTML(
 			inner += `<span class="vn"${mark}${v}>${escapeHTML(seg.n)}</span>`;
 		} else if (seg.k === 'chap') {
 			inner += `<span class="dn"${mark}>${escapeHTML(seg.n)}</span>`;
+		} else if (seg.k === 'note') {
+			// Only the first piece of a split block holds the id, as with chapter anchors.
+			const { note } = footnoteIdsFromMark(seg.id);
+			inner += `<a class="fn" id="${seg.id}" href="#${note}">${escapeHTML(seg.mark)}</a>`;
+		} else if (seg.k === 'fnback') {
+			const { mark } = footnoteIdsFromNote(seg.id);
+			inner += `<a class="fnback" id="${seg.id}" href="#${mark}">${escapeHTML(seg.label)}</a>`;
 		} else if (seg.k === 'cell') {
 			if (inCell) inner += '</span>';
 			inner += `<span class="tc tc${seg.n}">`;
@@ -441,4 +550,62 @@ export function blockHTML(
 	}
 	if (inCell) inner += '</span>';
 	return `<div class="${classes.join(' ')}"${id} data-b="${index}">${inner}</div>`;
+}
+
+/**
+ * The footnotes appendix: for each book with printed footnotes, its name, then one
+ * block per note, starting with a link back to where it is called from. The reference
+ * is the note's own (`\fr`), or its chapter and verse. Front and back matter show the
+ * mark alone.
+ */
+export function buildFootnoteFlow(books: Book[], options: BibleOptions): FlowBlock[] {
+	const blocks: FlowBlock[] = [];
+	for (const book of books) {
+		const marks = footnoteMarks(book, options);
+		if (!marks.size) continue;
+		blocks.push({
+			type: 'fnbook',
+			cls: '',
+			segs: [],
+			label: book.name || book.longName || book.code,
+			chapter: null,
+			keepWithNext: true,
+			splittable: false,
+			breakBefore: false,
+		});
+		const isPart = book.place === 'FRONT' || book.place === 'BACK';
+		for (const note of book.footnotes) {
+			const mark = marks.get(note.n);
+			if (mark === undefined) continue;
+			const ref = isPart
+				? ''
+				: note.ref ||
+					(note.chapter !== null && note.verse ? `${note.chapter}:${note.verse}` : '');
+			const unit = `${book.code}~fn~${note.n + 1}`;
+			blocks.push({
+				type: 'fn',
+				cls: '',
+				segs: [
+					{
+						k: 'fnback',
+						id: footnoteIds(book.code, note.n).note,
+						label: ref ? `${ref} ${mark}` : mark,
+					},
+					...note.items.map(
+						(item): Seg =>
+							item.k === 'text'
+								? { k: 'text', text: item.text, unit, style: item.style }
+								: (() => {
+										throw new Error(`Unexpected ${item.k} in a footnote`);
+									})(),
+					),
+				],
+				chapter: null,
+				keepWithNext: false,
+				splittable: true,
+				breakBefore: false,
+			});
+		}
+	}
+	return blocks;
 }
