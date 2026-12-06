@@ -23,6 +23,13 @@
 
 	const translation = $derived(getTranslation(options.translation));
 	const source = $derived(sourceFor(translation, options.apocrypha));
+	const sectionLabel = (testament: keyof typeof testamentLabels) =>
+		testament === 'APOC' && translation.apocryphaName ? 'DC' : testamentLabels[testament];
+	/** The edition's name for the Apocrypha, for headings. */
+	const sectionName = (testament: keyof typeof testamentNames) =>
+		testament === 'APOC' && translation.apocryphaName
+			? translation.apocryphaName
+			: testamentNames[testament];
 
 	const crumbs = $derived.by(() => {
 		switch (page.kind) {
@@ -31,11 +38,11 @@
 			case 'contents':
 				return [{ label: 'Contents', href: '#contents' }];
 			case 'testament':
-				return [{ label: testamentLabels[page.testament], href: `#${page.testament}` }];
+				return [{ label: sectionLabel(page.testament), href: `#${page.testament}` }];
 			case 'book':
 				return [
 					{
-						label: testamentLabels[page.book.testament],
+						label: sectionLabel(page.book.testament),
 						href: `#${page.book.testament}`,
 					},
 					{ label: page.book.name, href: `#${page.book.code}` },
@@ -45,7 +52,7 @@
 					return page.part ? [{ label: page.part.name, href: `#${page.part.code}` }] : [];
 				return [
 					{
-						label: testamentLabels[page.book.testament],
+						label: sectionLabel(page.book.testament),
 						href: `#${page.book.testament}`,
 					},
 					{ label: page.book.name, href: `#${page.book.code}` },
@@ -153,7 +160,7 @@
 			</div>
 		{:else if page.kind === 'testament'}
 			<div class="content">
-				<h2 class="page-heading">{testamentNames[page.testament]}</h2>
+				<h2 class="page-heading">{sectionName(page.testament)}</h2>
 				<ol class="book-list" class:many={page.books.length > 20}>
 					{#each page.books as book (book.code)}
 						<li>
@@ -174,7 +181,7 @@
 				{#each doc.testaments as section (section.testament)}
 					<section>
 						<h3>
-							<a href="#{section.testament}">{testamentNames[section.testament]}</a>
+							<a href="#{section.testament}">{sectionName(section.testament)}</a>
 						</h3>
 						<ol class:three={doc.testaments.length > 2 && section.books.length > 12}>
 							{#each section.books as book (book.code)}
@@ -183,9 +190,9 @@
 						</ol>
 					</section>
 				{/each}
-				{#if doc.front.length || doc.glossary}
+				{#if doc.front.length || doc.back.length}
 					<p class="part-links">
-						{#each [...doc.front, ...(doc.glossary ? [doc.glossary] : [])] as part, i (part.code)}
+						{#each [...doc.front, ...doc.back] as part, i (part.code)}
 							{#if i > 0}<span class="sep">·</span>{/if}
 							<a href="#{part.code}">{part.name}</a>
 						{/each}
@@ -198,7 +205,7 @@
 				<p><strong>{translation.name}</strong></p>
 				<p>{source.description}</p>
 				<p>
-					Scripture text from eBible.org, release of {source.released}, edition
+					Scripture text from eBible.org, release of {doc.released}, edition
 					<code>{source.id}</code>
 					. The text is reproduced exactly as published. The typesetting adds only layout:
 					verse and chapter numbers, page breaks and links.

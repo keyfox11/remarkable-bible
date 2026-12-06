@@ -15,7 +15,12 @@
 import { readFileSync } from 'node:fs';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { PAGE } from '../src/lib/bible/document';
-import { buildEdition, getTranslation, sourceFor } from '../src/lib/bible/edition';
+import {
+	buildEdition,
+	getTranslation,
+	includesApocrypha,
+	sourceFor,
+} from '../src/lib/bible/edition';
 import { parseOptions } from '../src/lib/bible/settings.svelte';
 import { readExpected } from '../src/lib/bible/test/independent-reader';
 import { readEditionFiles } from '../src/lib/bible/test/source-files';
@@ -116,14 +121,16 @@ function matchFrom(
 	return j;
 }
 
-const source = sourceFor(getTranslation(options.translation), options.apocrypha);
-const files = readEditionFiles(source.id);
+const translation = getTranslation(options.translation);
+const apocrypha = includesApocrypha(translation, options.apocrypha);
+const source = sourceFor(translation, options.apocrypha);
+const files = await readEditionFiles(source.id);
 const edition = buildEdition(source.id, files);
 // The parts of the edition the PDF holds, in order.
 const names = [
 	...(options.frontMatter ? edition.front : []),
-	...edition.books.filter((b) => options.apocrypha || b.place !== 'APOC'),
-	...(options.glossary && edition.glossary ? [edition.glossary] : []),
+	...edition.books.filter((b) => apocrypha || b.place !== 'APOC'),
+	...(options.glossary ? edition.back : []),
 ].map((b) => b.file);
 console.log(`Checking against ${source.id}: ${names.length} books.`);
 
@@ -151,6 +158,10 @@ for (const name of names) {
 		...expected.others.map((o) => o.text),
 		...expected.chapterLabels,
 		...expected.printedNumbers,
+		// Verse numbers with letters, such as "2a" in the Brenton Septuagint.
+		...[...expected.verses.keys()]
+			.map((id) => id.split('.').pop()!)
+			.filter((n) => /\p{L}/u.test(n)),
 	]
 		.map(squash)
 		.filter(Boolean)

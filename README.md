@@ -1,7 +1,7 @@
 # reMarkable Bible
 
 A web app that typesets the Bible as a PDF for e-ink tablets like the reMarkable 2. The
-King James Version is the default, and 12 other public-domain or freely licensed English
+King James Version is the default, and 32 other public-domain or freely licensed English
 translations can be chosen. Tabs along the left edge link to each chapter, and the bar along the top
 links back to the book, the testament and the contents.
 
@@ -21,7 +21,7 @@ are reading. The top of the side bar stays empty, so the reMarkable's menu butto
 not cover anything.
 
 <p align="center">
-  <img src="docs/screenshots/cover.png" width="32%" alt="The cover: The Holy Bible, King James Version">
+  <img src="docs/screenshots/cover.png" width="32%" alt="The cover: The Holy Bible">
   <img src="docs/screenshots/contents.png" width="32%" alt="The contents page, with the Old and New Testament books in two columns each">
   <img src="docs/screenshots/genesis.png" width="32%" alt="The Genesis book page, with a grid of links to its 50 chapters">
 </p>
@@ -37,24 +37,64 @@ not cover anything.
 
 ## The scripture text
 
-The text comes from [eBible.org](https://ebible.org) and is kept, unchanged, in
-[`bible-source/ebible`](bible-source/ebible/SOURCE.md), with the date, checksum and
-licence of each edition:
+The text comes from [eBible.org](https://ebible.org). **No scripture text is stored in
+this repository.** The first time a translation is used, the app downloads it from
+eBible.org (`https://ebible.org/Scriptures/<id>_usfm.zip`) and unzips it, unchanged,
+into `bible-source/ebible/<id>/` on your own computer, a folder git ignores. After that
+it reads the files from there. Delete a folder to download eBible's latest release of
+that translation. [`bible-source/ebible/SOURCE.md`](bible-source/ebible/SOURCE.md) lists
+every edition and its licence.
 
-| Classic | Modern |
-| --- | --- |
-| King James Version (default; with or without the Apocrypha) | World English Bible (with or without the Deuterocanon) |
-| KJV, Cambridge Paragraph Bible | World Messianic Bible |
-| Geneva Bible 1599 | Berean Standard Bible |
-| Wycliffe's Bible, modern spelling | Majority Standard Bible |
-| Douay-Rheims 1899 | NET Bible (text only, no notes) |
-| Revised Version 1885 | Translation for Translators |
-| American Standard Version 1901 | |
+**Classic**
+
+- King James Version (default; with or without the Apocrypha)
+- KJV, Cambridge Paragraph Bible
+- Geneva Bible 1599
+- Wycliffe's Bible, modern spelling
+- Douay-Rheims 1899
+- Revised Version 1885
+- American Standard Version 1901
+- American Standard Version, Byzantine Text (with or without the Apocrypha)
+- Noah Webster Bible 1833
+- Young's Literal Translation
+- Darby Translation
+
+**Modern**
+
+- World English Bible (with or without the Deuterocanon)
+- World English Bible, British Edition (with or without the Deuterocanon)
+- World English Bible, Catholic (with the Deuterocanon)
+- World English Bible Classic (with or without the Deuterocanon)
+- World Messianic Bible
+- Berean Standard Bible
+- Majority Standard Bible
+- NET Bible (text only, no notes)
+- Translation for Translators
+- Literal Standard Version
+- Unlocked Literal Bible
+- Free Bible Version
+- Bible in Basic English
+- Orthodox Jewish Bible
+- Open English Bible (in progress: the New Testament, Psalms and some other books)
+
+**Old Testament only**
+
+- JPS Tanakh 1917
+- Isaac Leeser Tanakh
+- Brenton Septuagint (with the Apocrypha)
+- LXX2012 Septuagint (with or without the Apocrypha)
+
+**New Testament only**
+
+- Tyndale New Testament 1534
+- English Majority Text Version
+- Text-Critical English New Testament (text only, no footnotes)
 
 Each translation's copyright or licence notice is printed on the About page.
 
 **The source files are the only authority for the text. Never edit them.** The app
-removes markup only (USFM markers, Strong's numbers, footnotes and cross-references).
+removes markup only (USFM markers, Strong's numbers, footnotes, cross-references, and
+pictures with their captions).
 Settings change how the text looks, never its letters:
 
 - Styling only: italics for words the translators added, the printed-Bible LORD (small
@@ -64,6 +104,31 @@ Settings change how the text looks, never its letters:
   source, such as "Beth-el".
 - Footnotes and cross-references are not printed.
 
+## Why is ______ not an option?
+
+Only translations whose owners allow a whole copy to be made are offered. Most of the
+best-known modern translations are under copyright, and their publishers allow only a
+limited number of verses to be quoted without written permission.
+
+Downloading the text when it is needed, instead of keeping it in this repository, does
+not change that. Copyright covers making a copy, and a PDF of the whole Bible is a copy,
+wherever the text came from.
+
+| Translation | Why not |
+| --- | --- |
+| New American Standard Bible (NASB), Amplified Bible (AMP) | The Lockman Foundation lets eBible.org show them to read online only. They cannot be downloaded or copied whole. |
+| New International Version (NIV), New King James Version (NKJV), English Standard Version (ESV), New Living Translation (NLT), Christian Standard Bible (CSB), New Revised Standard Version (NRSV) | Not on eBible.org. Their publishers allow only limited quotation without written permission. |
+| Easy-to-Read Version (ERV) | eBible.org has the files, but Bible League International allows quoting at most 1,000 verses, and never a complete book, without written permission. |
+| GOD'S WORD (GW) | eBible.org has the files, but God's Word to the Nations Mission Society allows quoting at most 250 verses without written permission. |
+| BibliaTodo New Translation (BTNT) | eBible.org has the files, but they are copyrighted by BibliaTodo LLC and may not be redistributed. |
+
+To use one of these, ask its publisher for permission. Most have a permissions form on
+their website.
+
+A few other English editions on eBible.org are left out because they hold only a few
+books, or are another spelling of an edition already here, such as the Commonwealth
+spelling of the Open English Bible. Any freely licensed one can be added.
+
 ## Making the PDF
 
 ```bash
@@ -71,7 +136,9 @@ pnpm i
 pnpm run dev
 ```
 
-Open http://localhost:5173, choose settings, then click **Print to PDF**. In Chrome's
+Open http://localhost:5173, choose settings, then click **Print to PDF**. The first time
+you choose a translation, it is downloaded from eBible.org, so an internet connection is
+needed. In Chrome's
 print dialog choose "Save as PDF", set Margins to "None" and turn on "Background
 graphics". The whole Bible is well over 1,000 pages, so saving takes a while and needs
 a fair amount of memory.
@@ -83,7 +150,7 @@ a fair amount of memory.
 The settings panel chooses:
 
 - **Edition**: the translation, and whether to include the Apocrypha, the edition's
-  preface or introduction, and its glossary.
+  preface or introduction, and its glossary or appendices.
 - **Text**: italics for added words, small capitals for LORD and GOD, bold for the
   words of Jesus, Psalm titles and other headings, parallel passage references, and
   ¶ marks. Each can be turned off. Settings the chosen edition has no use for are
@@ -107,8 +174,10 @@ so a particular Bible can be shared.
 pnpm test
 ```
 
-The tests check the source files against their recorded checksums and counts, then
-build every book of every edition with the app's own code under several settings, and compare every verse and heading
+The tests download any edition not already here (about 80 MB to download and
+450 MB unzipped for all of them, the first time). They check each edition's book, chapter and verse counts, then build every book of
+every edition with the app's own code under several settings, and compare every verse
+and heading
 with a second, separately written reader of the source files. They also check that
 splitting a paragraph between pages never changes its text, and that small capitals are
 only used on letters that are capitals in the source.
@@ -130,6 +199,9 @@ appears exactly, whole and in order.
 
 ## How it works
 
+- `src/lib/server/ebible.ts` downloads an edition from eBible.org when it is first
+  needed. The dev server passes it to the page from `/source/<id>`, because eBible.org
+  does not let a web page fetch its files directly.
 - `src/lib/bible/usfm.ts` reads the USFM files.
 - `src/lib/bible/layout.ts` turns books into blocks and renders them to HTML.
 - `src/lib/bible/paginate.ts` measures the text in the browser and splits it into
@@ -141,5 +213,7 @@ The screenshots in `docs/screenshots` are pages of a printed PDF, made with `pdf
 
 ## Credits
 
-Based on the Remarkably Organized planner by Brian Schwabauer (MIT License). Scripture
-text courtesy of eBible.org and the publishers named on each edition's About page.
+Page design based on the
+[Remarkably Organized](https://github.com/brianschwabauer/remarkably-organized) planner by
+Brian Schwabauer (MIT License). Scripture text courtesy of eBible.org and the publishers
+named on each edition's About page.

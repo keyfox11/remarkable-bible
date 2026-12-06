@@ -1,6 +1,9 @@
 import { bookSortKey, parseBook, type Book } from './usfm';
 
-/** The eBible.org editions kept, unchanged, in `bible-source/ebible`. */
+/**
+ * The eBible.org editions the app can use. None is kept in this repository: each is
+ * downloaded from eBible.org when first needed (see `src/lib/server/ebible.ts`).
+ */
 export const sourceIds = [
 	'eng-kjv2006',
 	'eng-kjv',
@@ -17,6 +20,27 @@ export const sourceIds = [
 	'engmsb',
 	'engnet',
 	'eng-t4t',
+	'engwebster',
+	'engylt',
+	'engDBY',
+	'engasvbt',
+	'eng-web',
+	'engwebpb',
+	'eng-webbe',
+	'eng-web-c',
+	'englsv',
+	'engBBE',
+	'engULB',
+	'engfbv',
+	'engojb',
+	'engoebus',
+	'engjps',
+	'englee',
+	'eng-Brenton',
+	'eng-lxx2012',
+	'engtnt',
+	'engemtv',
+	'engtcent',
 ] as const;
 export type SourceId = (typeof sourceIds)[number];
 
@@ -36,7 +60,7 @@ export interface SourceFeatures {
 	references: boolean;
 	/** A preface, introduction or dedication. */
 	frontMatter: boolean;
-	/** A glossary. */
+	/** A glossary, appendix or other back matter. */
 	glossary: boolean;
 	/** Apocrypha or Deuterocanon books. */
 	apocrypha: boolean;
@@ -46,8 +70,6 @@ export interface Source {
 	id: SourceId;
 	/** eBible.org's description of the edition. */
 	description: string;
-	/** Date of the source files, from the edition's `copr.htm`. */
-	released: string;
 	features: SourceFeatures;
 }
 
@@ -72,117 +94,247 @@ export const sources: Record<SourceId, Source> = {
 		id: 'eng-kjv2006',
 		description:
 			'The King James Version or Authorized Version of the Holy Bible, using the standardized text of 1769, protocanon only.',
-		released: '2026-11-15',
 		features: features('add nd wj pilcrows headings'),
 	},
 	'eng-kjv': {
 		id: 'eng-kjv',
 		description:
 			'The King James Version or Authorized Version of the Holy Bible, using the standardized text of 1769, with Apocrypha/Deuterocanon.',
-		released: '2026-11-15',
 		features: features('add nd wj pilcrows headings frontMatter apocrypha'),
 	},
 	engkjvcpb: {
 		id: 'engkjvcpb',
 		description:
 			'The King James Version or Authorized Version of the Holy Bible, Cambridge Paragraph Bible edition.',
-		released: '2026-09-26',
 		features: features('add pilcrows headings frontMatter apocrypha'),
 	},
 	enggnv: {
 		id: 'enggnv',
 		description:
 			'The Geneva Bible in Old English of 1599. The spelling is the original spelling, not modern English.',
-		released: '2025-12-12',
 		features: features(''),
 	},
 	engwyc2017: {
 		id: 'engwyc2017',
 		description: "Wycliffe's Bible in modern spelling, with the Deuterocanon.",
-		released: '2022-02-10',
 		features: features('add apocrypha'),
 	},
 	engDRA: {
 		id: 'engDRA',
 		description:
 			'The Holy Bible in English, Douay-Rheims American Edition of 1899, translated from the Latin Vulgate.',
-		released: '2026-11-13',
 		features: features('apocrypha'),
 	},
 	'eng-rv': {
 		id: 'eng-rv',
 		description: 'The Revised Version of the Holy Bible (1895) with Apocrypha.',
-		released: '2026-10-30',
 		features: features('add headings apocrypha'),
 	},
 	'eng-asv': {
 		id: 'eng-asv',
 		description:
 			'The American Standard Version of the Holy Bible, first published in 1901.',
-		released: '2026-10-30',
 		features: features('add headings frontMatter'),
 	},
 	engwebp: {
 		id: 'engwebp',
 		description:
 			'The World English Bible, a public domain translation of the Holy Bible into modern English, without the Deuterocanon.',
-		released: '2026-11-24',
 		features: features('wj headings frontMatter glossary'),
 	},
 	engwebu: {
 		id: 'engwebu',
 		description:
 			'The World English Bible, a public domain translation of the Holy Bible into modern English, with the Deuterocanon.',
-		released: '2026-11-24',
 		features: features('wj headings frontMatter glossary apocrypha'),
 	},
 	engwmb: {
 		id: 'engwmb',
 		description:
 			'The World Messianic Bible: the World English Bible as spoken among Messianic Jews, with Hebrew names.',
-		released: '2026-11-24',
 		features: features('wj headings'),
 	},
 	engbsb: {
 		id: 'engbsb',
 		description: 'The Holy Bible in English: Berean Standard Bible.',
-		released: '2026-10-30',
 		features: features('headings references'),
 	},
 	engmsb: {
 		id: 'engmsb',
 		description:
 			'The Holy Bible in English, Majority Standard Bible, produced in cooperation with Bible Hub, Discovery Bible, unfoldingWord, Bible Aquifer, OpenBible.com, and the Berean Bible Translation Committee.',
-		released: '2026-10-30',
 		features: features(''),
 	},
 	engnet: {
 		id: 'engnet',
 		description: 'NET Bible®, New English Translation (NET).',
-		released: '2026-10-30',
 		features: features('nd headings'),
 	},
 	'eng-t4t': {
 		id: 'eng-t4t',
 		description:
 			'A Bible Translation for Bible Translators, which makes implied information explicit in the text as an aid to translators.',
-		released: '2026-10-30',
 		features: features('add headings references frontMatter'),
+	},
+	engwebster: {
+		id: 'engwebster',
+		description:
+			'The Holy Bible, Containing the Old and New Testaments, in the Common Version, with Amendments of the language by Noah Webster, LL.D.',
+		features: features('add'),
+	},
+	engylt: {
+		id: 'engylt',
+		description: "Young's Literal Translation of the Holy Bible.",
+		features: features(''),
+	},
+	engDBY: {
+		id: 'engDBY',
+		description:
+			'The Holy Scriptures, a New Translation from the Original Languages by J. N. Darby.',
+		features: features('headings'),
+	},
+	engasvbt: {
+		id: 'engasvbt',
+		description:
+			'The Holy Bible with Apocrypha, American Standard Version conformed to the Byzantine Text New Testament.',
+		features: features('add headings frontMatter apocrypha'),
+	},
+	'eng-web': {
+		id: 'eng-web',
+		description:
+			'The World English Bible Classic edition, in American English, with the Apocrypha/Deuterocanon. It uses "Yahweh" for God\'s proper name in the Old Testament.',
+		features: features('wj headings frontMatter glossary apocrypha'),
+	},
+	engwebpb: {
+		id: 'engwebpb',
+		description:
+			'The World English Bible British Edition, a public domain translation of the Holy Bible into contemporary British/International English, without the Deuterocanon.',
+		features: features('wj headings frontMatter glossary'),
+	},
+	'eng-webbe': {
+		id: 'eng-webbe',
+		description:
+			'The World English Bible British Edition, a public domain translation of the Holy Bible into contemporary British/International English, with the Apocrypha/Deuterocanon.',
+		features: features('wj headings frontMatter glossary apocrypha'),
+	},
+	'eng-web-c': {
+		id: 'eng-web-c',
+		description:
+			'The World English Bible with the Catholic book set. Esther and Daniel include the sections translated from the Greek Septuagint.',
+		features: features('wj headings frontMatter apocrypha'),
+	},
+	englsv: {
+		id: 'englsv',
+		description: 'The Holy Bible in English, Literal Standard Version.',
+		features: features(''),
+	},
+	engBBE: {
+		id: 'engBBE',
+		description: 'The Bible in Basic English.',
+		features: features('headings'),
+	},
+	engULB: {
+		id: 'engULB',
+		description:
+			'The Holy Bible in English, Unlocked Literal Bible: an open-licensed update of the ASV that keeps close to the word order and structure of the originals.',
+		features: features('headings'),
+	},
+	engfbv: {
+		id: 'engfbv',
+		description:
+			'The Holy Bible in the Free Bible Version translation in American English.',
+		features: features('headings'),
+	},
+	engojb: {
+		id: 'engojb',
+		description: 'The Orthodox Jewish Bible: Tanakh and Orthodox Jewish Brit Chadasha.',
+		features: features('add nd headings'),
+	},
+	engoebus: {
+		id: 'engoebus',
+		description:
+			'The Holy Bible, Open English Bible translation, U. S. spelling edition. The translation is in progress: only some books of the Old Testament are finished.',
+		features: features('nd wj headings frontMatter'),
+	},
+	engjps: {
+		id: 'engjps',
+		description:
+			'The Jewish Bible (Old Testament) in English, published by the Jewish Publication Society in 1917.',
+		features: features(''),
+	},
+	englee: {
+		id: 'englee',
+		description: 'The Isaac Leeser Tanakh (Jewish Bible).',
+		features: features(''),
+	},
+	'eng-Brenton': {
+		id: 'eng-Brenton',
+		description:
+			'Translation of the Greek Septuagint into English by Sir Lancelot Charles Lee Brenton, published in 1851.',
+		features: features('add headings frontMatter glossary apocrypha'),
+	},
+	'eng-lxx2012': {
+		id: 'eng-lxx2012',
+		description:
+			'The Septuagint with Apocrypha, translated from Greek to English by Sir Lancelot C. L. Brenton and published in 1885, with some language updates (American English).',
+		features: features('add headings frontMatter apocrypha'),
+	},
+	engtnt: {
+		id: 'engtnt',
+		description: 'The Tyndale New Testament (1534).',
+		features: features(''),
+	},
+	engemtv: {
+		id: 'engemtv',
+		description: 'The New Testament, English Majority Text Version.',
+		features: features('add headings frontMatter'),
+	},
+	engtcent: {
+		id: 'engtcent',
+		description: 'The New Testament based on the Byzantine Text.',
+		features: features('wj headings frontMatter'),
 	},
 };
 
 const KJV_PATENT =
 	'Letters patent issued by King James with no expiration date mean that printing this translation in the United Kingdom, or importing printed copies into the UK, needs permission. Outside the UK it is in the public domain.';
 
+export const translationGroups = [
+	'Classic',
+	'Modern',
+	'Old Testament only',
+	'New Testament only',
+] as const;
+export type TranslationGroup = (typeof translationGroups)[number];
+
+const PUBLIC_DOMAIN = 'is in the public domain. Brought to you courtesy of eBible.org.';
+const WEB_NOTICE =
+	'The World English Bible is in the public domain. “World English Bible” is a trademark of eBible.org. The text is reproduced here unchanged.';
+const ccBySa = (work: string) => [
+	`${work} From eBible.org.`,
+	'Made available under the terms of the Creative Commons Attribution Share-Alike license 4.0. The text is reproduced unchanged; this PDF may be shared under the same license.',
+];
+const ccBy = (work: string) => [
+	`${work} From eBible.org.`,
+	'Made available under the terms of the Creative Commons Attribution license 4.0. The words of the text are reproduced unchanged.',
+];
+
 /** A translation the reader can choose. */
 export interface Translation {
 	id: string;
 	name: string;
-	group: 'Classic' | 'Modern';
+	group: TranslationGroup;
 	/** The source without the Apocrypha. */
 	base: SourceId;
 	/** The source with the Apocrypha, if it is a different one. */
 	withApocrypha?: SourceId;
+	/**
+	 * The Apocrypha cannot be left out: some books are only there, such as Esther and
+	 * Daniel with their Greek parts in a Catholic or Septuagint edition.
+	 */
+	apocryphaAlways?: boolean;
+	/** What the edition calls the Apocrypha, if not "The Apocrypha". */
+	apocryphaName?: string;
 	/** The copyright and licence notices, as the publisher asks for them. */
 	notices: string[];
 }
@@ -251,14 +403,66 @@ export const translations: Translation[] = [
 		],
 	},
 	{
+		id: 'asvbt',
+		name: 'American Standard Version, Byzantine Text',
+		group: 'Classic',
+		base: 'engasvbt',
+		notices: [
+			'The American Standard Version is in the public domain due to copyright expiration. The changes to conform its New Testament to the Byzantine Text were dedicated to the public domain by Adam Boyd in 2021.',
+		],
+	},
+	{
+		id: 'webster',
+		name: 'Noah Webster Bible 1833',
+		group: 'Classic',
+		base: 'engwebster',
+		notices: [`The Noah Webster Bible ${PUBLIC_DOMAIN}`],
+	},
+	{
+		id: 'ylt',
+		name: "Young's Literal Translation",
+		group: 'Classic',
+		base: 'engylt',
+		notices: [`Young's Literal Translation ${PUBLIC_DOMAIN}`],
+	},
+	{
+		id: 'darby',
+		name: 'Darby Translation',
+		group: 'Classic',
+		base: 'engDBY',
+		notices: [`The Darby Translation by J. N. Darby ${PUBLIC_DOMAIN}`],
+	},
+	{
 		id: 'web',
 		name: 'World English Bible',
 		group: 'Modern',
 		base: 'engwebp',
 		withApocrypha: 'engwebu',
-		notices: [
-			'The World English Bible is in the public domain. “World English Bible” is a trademark of eBible.org. The text is reproduced here unchanged.',
-		],
+		notices: [WEB_NOTICE],
+	},
+	{
+		id: 'webbe',
+		name: 'World English Bible, British Edition',
+		group: 'Modern',
+		base: 'engwebpb',
+		withApocrypha: 'eng-webbe',
+		notices: [WEB_NOTICE],
+	},
+	{
+		id: 'webc',
+		name: 'World English Bible, Catholic',
+		group: 'Modern',
+		base: 'eng-web-c',
+		apocryphaAlways: true,
+		apocryphaName: 'The Deuterocanon',
+		notices: [WEB_NOTICE],
+	},
+	{
+		id: 'webclassic',
+		name: 'World English Bible Classic',
+		group: 'Modern',
+		base: 'eng-web',
+		notices: [WEB_NOTICE],
 	},
 	{
 		id: 'wmb',
@@ -307,6 +511,120 @@ export const translations: Translation[] = [
 			'Made available under the terms of the Creative Commons Attribution Share-Alike license 4.0. The text is reproduced unchanged; this PDF may be shared under the same license.',
 		],
 	},
+	{
+		id: 'lsv',
+		name: 'Literal Standard Version',
+		group: 'Modern',
+		base: 'englsv',
+		notices: ccBySa('Literal Standard Version. Copyright © 2020 Covenant Press.'),
+	},
+	{
+		id: 'ulb',
+		name: 'Unlocked Literal Bible',
+		group: 'Modern',
+		base: 'engULB',
+		notices: ccBySa(
+			'Unlocked Literal Bible. Copyright © 2017 Door43 World Missions Community.',
+		),
+	},
+	{
+		id: 'fbv',
+		name: 'Free Bible Version',
+		group: 'Modern',
+		base: 'engfbv',
+		notices: ccBySa('Free Bible Version. Copyright © 2018 Dr. Jonathan Gallagher.'),
+	},
+	{
+		id: 'bbe',
+		name: 'Bible in Basic English',
+		group: 'Modern',
+		base: 'engBBE',
+		notices: [
+			'The Bible in Basic English, translated by Samuel Henry Hooke and printed in 1965 by Cambridge Press, was published without a copyright notice and is in the public domain in the United States. Brought to you courtesy of eBible.org.',
+		],
+	},
+	{
+		id: 'ojb',
+		name: 'Orthodox Jewish Bible',
+		group: 'Modern',
+		base: 'engojb',
+		notices: ccBy(
+			'The Orthodox Jewish Bible. Copyright © 2002–2011, 2021, 2024 Artists for Israel International.',
+		),
+	},
+	{
+		id: 'oeb',
+		name: 'Open English Bible (in progress)',
+		group: 'Modern',
+		base: 'engoebus',
+		notices: [
+			'The Open English Bible is in the public domain. See OpenEnglishBible.org for information about this translation.',
+		],
+	},
+	{
+		id: 'jps',
+		name: 'JPS Tanakh 1917',
+		group: 'Old Testament only',
+		base: 'engjps',
+		notices: [
+			'The JPS Tanakh, published by the Jewish Publication Society in 1917, is in the public domain. Brought to you courtesy of eBible.org.',
+		],
+	},
+	{
+		id: 'leeser',
+		name: 'Isaac Leeser Tanakh',
+		group: 'Old Testament only',
+		base: 'englee',
+		notices: [`The Isaac Leeser Tanakh ${PUBLIC_DOMAIN}`],
+	},
+	{
+		id: 'brenton',
+		name: 'Brenton Septuagint',
+		group: 'Old Testament only',
+		base: 'eng-Brenton',
+		apocryphaAlways: true,
+		notices: [
+			'The Brenton Septuagint Translation, by Sir Lancelot Charles Lee Brenton, was published in 1851 and is now in the public domain.',
+		],
+	},
+	{
+		id: 'lxx2012',
+		name: 'LXX2012 Septuagint',
+		group: 'Old Testament only',
+		base: 'eng-lxx2012',
+		notices: [
+			'LXX2012: Septuagint in American English 2012, translated by Sir Lancelot Charles Lee Brenton and updated by Michael Paul Johnson, is in the public domain.',
+		],
+	},
+	{
+		id: 'tyndale',
+		name: 'Tyndale New Testament 1534',
+		group: 'New Testament only',
+		base: 'engtnt',
+		notices: [`The Tyndale New Testament ${PUBLIC_DOMAIN}`],
+	},
+	{
+		id: 'emtv',
+		name: 'English Majority Text Version',
+		group: 'New Testament only',
+		base: 'engemtv',
+		notices: [
+			'The New Testament, English Majority Text Version. Copyright © 2014 Dr. Paul W. Esposito. From eBible.org.',
+			'Made available under the terms of the Creative Commons Attribution-Noncommercial-No Derivatives license 4.0: it may be shared, but not sold for profit, and the words and punctuation of the Scriptures may not be changed. This PDF reproduces them unchanged.',
+		],
+	},
+	{
+		id: 'tcent',
+		name: 'Text-Critical English New Testament',
+		group: 'New Testament only',
+		base: 'engtcent',
+		notices: [
+			...ccBy(
+				'The Text-Critical English New Testament. Copyright © 2022 Robert Adam Boyd.',
+			),
+			'“The Text-Critical English New Testament” and “Byzantine Text Version” are trademarks of Robert Adam Boyd. The text-critical footnotes and pictures are not included in this PDF.',
+		],
+	},
 ];
 
 export const defaultTranslation = 'kjv';
@@ -318,8 +636,15 @@ export function getTranslation(id: string): Translation {
 /** The source used for a translation, with or without the Apocrypha. */
 export function sourceFor(translation: Translation, apocrypha: boolean): Source {
 	return sources[
-		apocrypha && translation.withApocrypha ? translation.withApocrypha : translation.base
+		includesApocrypha(translation, apocrypha) && translation.withApocrypha
+			? translation.withApocrypha
+			: translation.base
 	];
+}
+
+/** Whether the Apocrypha is printed, given the reader's choice. */
+export function includesApocrypha(translation: Translation, apocrypha: boolean) {
+	return translation.apocryphaAlways || (apocrypha && hasApocrypha(translation));
 }
 
 /** Whether a translation has the Apocrypha at all. */
@@ -327,81 +652,24 @@ export function hasApocrypha(translation: Translation) {
 	return !!translation.withApocrypha || sources[translation.base].features.apocrypha;
 }
 
-const loaders: Record<SourceId, Record<string, () => Promise<string>>> = {
-	'eng-kjv2006': import.meta.glob<string>('/bible-source/ebible/eng-kjv2006/*.usfm', {
-		query: '?raw',
-		import: 'default',
-	}),
-	'eng-kjv': import.meta.glob<string>('/bible-source/ebible/eng-kjv/*.usfm', {
-		query: '?raw',
-		import: 'default',
-	}),
-	engkjvcpb: import.meta.glob<string>('/bible-source/ebible/engkjvcpb/*.usfm', {
-		query: '?raw',
-		import: 'default',
-	}),
-	enggnv: import.meta.glob<string>('/bible-source/ebible/enggnv/*.usfm', {
-		query: '?raw',
-		import: 'default',
-	}),
-	engwyc2017: import.meta.glob<string>('/bible-source/ebible/engwyc2017/*.usfm', {
-		query: '?raw',
-		import: 'default',
-	}),
-	engDRA: import.meta.glob<string>('/bible-source/ebible/engDRA/*.usfm', {
-		query: '?raw',
-		import: 'default',
-	}),
-	'eng-rv': import.meta.glob<string>('/bible-source/ebible/eng-rv/*.usfm', {
-		query: '?raw',
-		import: 'default',
-	}),
-	'eng-asv': import.meta.glob<string>('/bible-source/ebible/eng-asv/*.usfm', {
-		query: '?raw',
-		import: 'default',
-	}),
-	engwebp: import.meta.glob<string>('/bible-source/ebible/engwebp/*.usfm', {
-		query: '?raw',
-		import: 'default',
-	}),
-	engwebu: import.meta.glob<string>('/bible-source/ebible/engwebu/*.usfm', {
-		query: '?raw',
-		import: 'default',
-	}),
-	engwmb: import.meta.glob<string>('/bible-source/ebible/engwmb/*.usfm', {
-		query: '?raw',
-		import: 'default',
-	}),
-	engbsb: import.meta.glob<string>('/bible-source/ebible/engbsb/*.usfm', {
-		query: '?raw',
-		import: 'default',
-	}),
-	engmsb: import.meta.glob<string>('/bible-source/ebible/engmsb/*.usfm', {
-		query: '?raw',
-		import: 'default',
-	}),
-	engnet: import.meta.glob<string>('/bible-source/ebible/engnet/*.usfm', {
-		query: '?raw',
-		import: 'default',
-	}),
-	'eng-t4t': import.meta.glob<string>('/bible-source/ebible/eng-t4t/*.usfm', {
-		query: '?raw',
-		import: 'default',
-	}),
-};
-
 export interface Edition {
 	source: SourceId;
 	/** Prefaces, introductions and dedications, in the edition's order. */
 	front: Book[];
 	/** The books of the Bible: Old Testament, Apocrypha, New Testament. */
 	books: Book[];
-	/** The glossary, if the edition has one. */
-	glossary: Book | null;
+	/** Glossaries, appendices and other back matter, in the edition's order. */
+	back: Book[];
+	/** Date of the source files, from the edition's `copr.htm`. */
+	released: string;
 }
 
 /** Turn the files of one source into books, in order. */
-export function buildEdition(source: SourceId, files: Record<string, string>): Edition {
+export function buildEdition(
+	source: SourceId,
+	files: Record<string, string>,
+	released = '',
+): Edition {
 	const parsed = Object.entries(files)
 		.map(([file, text]) => parseBook(text, file.split('/').pop()!))
 		// Some files hold nothing but their `\id` line (the T4T glossary).
@@ -411,24 +679,30 @@ export function buildEdition(source: SourceId, files: Record<string, string>): E
 		source,
 		front: parsed.filter((b) => b.place === 'FRONT'),
 		books: parsed.filter((b) => b.place !== 'FRONT' && b.place !== 'BACK'),
-		glossary: parsed.find((b) => b.place === 'BACK') ?? null,
+		back: parsed.filter((b) => b.place === 'BACK'),
+		released,
 	};
 }
 
 const cache = new Map<SourceId, Promise<Edition>>();
 
-/** Load and parse a source in the browser. */
+/**
+ * Load and parse a source in the browser. The dev server downloads it from eBible.org
+ * the first time (`src/routes/source/[id]/+server.ts`).
+ */
 export function loadEdition(id: SourceId): Promise<Edition> {
 	let promise = cache.get(id);
 	if (!promise) {
 		promise = (async () => {
-			const entries = await Promise.all(
-				Object.entries(loaders[id]).map(
-					async ([file, load]) => [file, await load()] as const,
-				),
-			);
-			return buildEdition(id, Object.fromEntries(entries));
+			const response = await fetch(`/source/${id}`);
+			if (!response.ok) throw new Error(await response.text());
+			const { files, released } = (await response.json()) as {
+				files: Record<string, string>;
+				released: string;
+			};
+			return buildEdition(id, files, released);
 		})();
+		promise.catch(() => cache.delete(id));
 		cache.set(id, promise);
 	}
 	return promise;
@@ -447,11 +721,7 @@ export function editionCharacters(edition: Edition): string {
 	const add = (text: string) => {
 		for (const c of text) seen.add(c);
 	};
-	for (const book of [
-		...edition.front,
-		...edition.books,
-		...(edition.glossary ? [edition.glossary] : []),
-	]) {
+	for (const book of [...edition.front, ...edition.books, ...edition.back]) {
 		add(book.name);
 		for (const title of book.titles)
 			for (const item of title.items) if ('text' in item) add(item.text);

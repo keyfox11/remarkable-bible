@@ -30,6 +30,9 @@ export const CHAR_STYLES = [
 	'wh', // a word from the glossary
 	'xt', // a reference to another passage, in the text itself
 	'vp', // a verse number printed inside a verse's text (not after \v)
+	'va', // an alternative verse number, printed in the text
+	'qac', // an acrostic letter at the start of a poetry line
+	'ord', // the ending of an ordinal number, e.g. "th" in "8th"
 ] as const;
 export type CharStyle = (typeof CHAR_STYLES)[number];
 
@@ -64,6 +67,7 @@ export const BODY_TYPES = [
 	'q3',
 	'qr', // poetry line, right aligned
 	'qc', // poetry line, centred
+	'pr', // paragraph, right aligned
 	'tr', // table row
 ] as const;
 /** Headings from the source, shown with the "headings" setting. */
@@ -87,15 +91,22 @@ export const INTRO_TYPES = [
 	'imt1', // introduction titles
 	'imt4',
 	'is1', // introduction section heading
+	'is2',
 	'ip', // introduction paragraph
 	'im', // introduction paragraph without indent
 	'imi', // indented
+	'ipi', // indented, with first-line indent
+	'iq1', // introduction poetry line
 	'ili', // introduction list item (and glossary entries)
 	'iex', // explanation in the text, e.g. where Greek Esther's chapters go
 ] as const;
 
+/** Title lines that come after other text, e.g. a "Preface" title inside the front matter. */
+export const TITLE_TYPES = ['mt1', 'mt2', 'mt3', 'mt4'] as const;
+
 export type BlockType =
 	| (typeof BODY_TYPES)[number]
+	| (typeof TITLE_TYPES)[number]
 	| (typeof HEADING_TYPES)[number]
 	| (typeof REFERENCE_TYPES)[number]
 	| (typeof INTRO_TYPES)[number]
@@ -113,7 +124,7 @@ export interface Block {
 
 export interface Note {
 	verseId: string;
-	kind: 'footnote' | 'cross-reference';
+	kind: 'footnote' | 'cross-reference' | 'figure';
 	/** The note text with markup removed. Not shown in the PDF yet. */
 	text: string;
 }
@@ -163,10 +174,11 @@ const NT_BOOKS =
 	1PE 2PE 1JN 2JN 3JN JUD REV`.split(/\s+/);
 /** Front matter: prefaces, introductions, and other matter such as a dedication. */
 const FRONT_BOOKS = ['FRT', 'INT', 'OTH'];
-const BACK_BOOKS = ['GLO'];
+/** Back matter: glossaries, appendices, and extra matter such as errata. */
+const BACK_BOOKS = ['GLO', 'BAK', 'XXA', 'XXB', 'XXC', 'XXD', 'XXE', 'XXF', 'XXG'];
 /** Deuterocanonical books and other Apocrypha that eBible's editions use. */
 const APOC_BOOKS =
-	`TOB JDT ESG WIS SIR BAR LJE S3Y SUS BEL 1MA 2MA 3MA 4MA 1ES 2ES MAN PS2 DAG`.split(
+	`TOB JDT ESG WIS SIR BAR LJE S3Y SUS BEL 1MA 2MA 3MA 4MA 1ES 2ES MAN PS2 DAG PSS`.split(
 		/\s+/,
 	);
 
@@ -211,12 +223,14 @@ const PARAGRAPH_MARKERS = new Set<string>([
 	'ib',
 ]);
 const CHAR_STYLE_SET = new Set<string>(CHAR_STYLES);
-const METADATA_MARKERS = new Set(['id', 'ide', 'h', 'toc1', 'toc2', 'toc3']);
+/** Lines that name or describe a file, not printed. `\periph` names a part of the front matter. */
+const METADATA_MARKERS = new Set(['id', 'ide', 'h', 'toc1', 'toc2', 'toc3', 'periph']);
 const TITLE_MARKER = /^mt([1-4])$/;
-/** Footnotes and cross-references: kept as notes, not shown. */
+/** Footnotes, cross-references and pictures with their captions: kept, not shown. */
 const NOTE_MARKERS: Record<string, Note['kind']> = {
 	f: 'footnote',
 	x: 'cross-reference',
+	fig: 'figure',
 };
 
 const MARKER = /\\(\+?)([a-z]+[0-9]*)(\*?)/g;
@@ -332,9 +346,14 @@ export function parseBook(source: string, file: string): Book {
 			if (name === 'h') book.name = value;
 			if (name === 'toc1') book.longName = value;
 		} else if (TITLE_MARKER.test(name)) {
-			const title: Title = { level: Number(name.slice(2)), items: [] };
-			book.titles.push(title);
-			target = title.items;
+			if (book.blocks.length) {
+				// A title after other text stays where it is.
+				startBlock(name as BlockType);
+			} else {
+				const title: Title = { level: Number(name.slice(2)), items: [] };
+				book.titles.push(title);
+				target = title.items;
+			}
 			eatSpace();
 		} else if (name === 'c') {
 			chapter = Number(word());

@@ -1,56 +1,80 @@
 # Scripture source
 
-These files are English Bible translations as published by [eBible.org](https://ebible.org).
-They are copied here **exactly as downloaded**. Do not edit them. The app reads them as
-the only authority for the scripture text.
+**No scripture text is kept in this repository.** The app downloads each edition from
+[eBible.org](https://ebible.org) the first time it is needed:
 
-Each folder is the unzipped `<id>_usfm.zip` from
-`https://ebible.org/Scriptures/<id>_usfm.zip`. The release date comes from `copr.htm` in
-the folder.
+1. It fetches `https://ebible.org/Scriptures/<id>_usfm.zip`.
+2. It unzips it, unchanged, into `bible-source/ebible/<id>/`. Git ignores these folders.
+3. It writes `download.json` beside the files, with the address, the date and the zip's
+   SHA-256.
 
-| Folder | Translation | Contents | eBible release | Downloaded | Zip SHA-256 |
-| --- | --- | --- | --- | --- | --- |
-| `eng-kjv2006` | King James Version (default) | 66 books | 2026-11-15 | 2026-12-04 | `b6faa67117ccaba49df9e7df224a553f11758ae7c5d58f0f7979e2b73ac4480b` |
-| `eng-kjv` | King James Version | + Apocrypha, 1611 preface | 2026-11-15 | 2026-12-04 | `9d37aa78180ceefd5e4aeeaedceccf16f21484e5eb17d5662e8beff31bc3d8a5` |
-| `engkjvcpb` | KJV, Cambridge Paragraph Bible | + Apocrypha, front matter | 2026-09-26 | 2026-12-05 | `62a1ee0f996a20523663c37e3c7afbc1bb01443488049f32a8178393ac52831b` |
-| `enggnv` | Geneva Bible 1599 | 66 books | 2025-12-12 | 2026-12-05 | `6ed7356ea8bee3c042e168c8a1650aefed08f1bf24f158794506608b27715ebe` |
-| `engwyc2017` | Wycliffe's Bible, modern spelling | + Deuterocanon | 2022-02-10 | 2026-12-05 | `107912062138c2f17acc3866667602576ebe450ade78f9ec7a7605439b7ef55b` |
-| `engDRA` | Douay-Rheims 1899 | + Deuterocanon | 2026-11-13 | 2026-12-05 | `28147740343e44cede8c86cffb91973f934ddd892a887f621f4df816ffc86834` |
-| `eng-rv` | Revised Version 1885 | + Apocrypha | 2026-10-30 | 2026-12-05 | `69252651f89ed5922f650a9a965dff5cc88981708fe5dad87a392f734794208e` |
-| `eng-asv` | American Standard Version 1901 | 66 books, front matter | 2026-10-30 | 2026-12-05 | `00b7b6c76cb1eb67b22ca51bd5ac13c2df526c13e1c38e78b862a7a2367f7071` |
-| `engwebp` | World English Bible | 66 books, preface, glossary | 2026-11-24 | 2026-12-05 | `a78b49d0faf717d128ff95ed89c237722197eaf70ba4f0c169d708795a43964d` |
-| `engwebu` | World English Bible | + Deuterocanon | 2026-11-24 | 2026-12-05 | `0f8b7a4ae72700c27e0aebaf6a30ae0a9d02695ecaf535292099a7f2f603d18c` |
-| `engwmb` | World Messianic Bible | 66 books | 2026-11-24 | 2026-12-05 | `a85bee271ad4a0314fbebcb1837213e4ce8bc005f193bdf5c0a78c79a71dfc8b` |
-| `engbsb` | Berean Standard Bible | 66 books | 2026-10-30 | 2026-12-05 | `75ca91d5a5c69ca4cbdeabdb03ea1a458db20cf3966abe15d86df086acf7fbc4` |
-| `engmsb` | Majority Standard Bible | 66 books | 2026-10-30 | 2026-12-05 | `8224adbd55ddde440d2461234590caf01c3c91b2d0a260b6c00703769077384b` |
-| `engnet` | NET Bible | 66 books (no notes) | 2026-10-30 | 2026-12-05 | `f6541e3790f9fc47ec77cb6cb574e85a0555db1c19ed1e7f588724a0eae606c1` |
-| `eng-t4t` | Translation for Translators | 66 books, front matter | 2026-10-30 | 2026-12-05 | `c116f36cf7e21a5f8668dc556c98f5bcc10be3281fcf06456eb66c2e09ec2073` |
+After that, the app and the tests read the files from that folder. The files are the
+only authority for the scripture text. Never edit them.
 
-`<id>.SHA256SUMS` holds a checksum for every file in a folder. `pnpm test` fails if any
-file no longer matches. It also checks each folder's book, chapter and verse counts and
-the features recorded for it in `src/lib/bible/edition.ts`.
+To get eBible's latest release of an edition, delete its folder. The next use downloads
+it again. The release date printed on the About page comes from `copr.htm` in the folder.
+
+`pnpm test` checks each edition's book, chapter and verse counts, and the features
+recorded for it in `src/lib/bible/edition.ts`. If a new eBible release changes either,
+the tests say so.
+
+| Folder | Translation | Contents | Licence |
+| --- | --- | --- | --- |
+| `eng-kjv2006` | King James Version (default) | 66 books | Public domain (see below) |
+| `eng-kjv` | King James Version | + Apocrypha, 1611 preface | Public domain (see below) |
+| `engkjvcpb` | KJV, Cambridge Paragraph Bible | + Apocrypha, front matter | Public domain (see below) |
+| `enggnv` | Geneva Bible 1599 | 66 books | Public domain |
+| `engwyc2017` | Wycliffe's Bible, modern spelling | + Deuterocanon | CC BY-NC-ND 4.0 |
+| `engDRA` | Douay-Rheims 1899 | + Deuterocanon | Public domain |
+| `eng-rv` | Revised Version 1885 | + Apocrypha | Public domain |
+| `eng-asv` | American Standard Version 1901 | 66 books, front matter | Public domain |
+| `engasvbt` | ASV, Byzantine Text | + Apocrypha, introduction | Public domain |
+| `engwebster` | Noah Webster Bible | 66 books | Public domain |
+| `engylt` | Young's Literal Translation | 66 books | Public domain |
+| `engDBY` | Darby Translation | 66 books | Public domain |
+| `engwebp` | World English Bible | 66 books, preface, glossary | Public domain |
+| `engwebu` | World English Bible | + Deuterocanon | Public domain |
+| `engwebpb` | World English Bible, British Edition | 66 books, preface, glossary | Public domain |
+| `eng-webbe` | World English Bible, British Edition | + Deuterocanon | Public domain |
+| `eng-web-c` | World English Bible, Catholic | Catholic book set | Public domain |
+| `eng-web` | World English Bible Classic | + Deuterocanon, preface, glossary | Public domain |
+| `engwmb` | World Messianic Bible | 66 books | Public domain |
+| `engbsb` | Berean Standard Bible | 66 books | Public domain |
+| `engmsb` | Majority Standard Bible | 66 books | Public domain |
+| `engnet` | NET Bible | 66 books (no notes) | Free non-commercial use (see below) |
+| `eng-t4t` | Translation for Translators | 66 books, front matter | CC BY-SA 4.0 |
+| `englsv` | Literal Standard Version | 66 books | CC BY-SA 4.0 |
+| `engULB` | Unlocked Literal Bible | 66 books | CC BY-SA 4.0 |
+| `engfbv` | Free Bible Version | 66 books | CC BY-SA 4.0 |
+| `engBBE` | Bible in Basic English | 66 books | Public domain in the United States |
+| `engojb` | Orthodox Jewish Bible | 66 books | CC BY 4.0 |
+| `engoebus` | Open English Bible, U.S. spelling | 44 books (in progress), preface | Public domain |
+| `engjps` | JPS Tanakh 1917 | 39 books | Public domain |
+| `englee` | Isaac Leeser Tanakh | 39 books | Public domain |
+| `eng-Brenton` | Brenton Septuagint | Old Testament and Apocrypha, front and back matter | Public domain |
+| `eng-lxx2012` | LXX2012 Septuagint | Old Testament + Apocrypha, front matter | Public domain |
+| `engtnt` | Tyndale New Testament | 27 books | Public domain |
+| `engemtv` | English Majority Text Version | 27 books, front matter | CC BY-NC-ND 4.0 |
+| `engtcent` | Text-Critical English New Testament | 27 books, introduction (no footnotes) | CC BY 4.0 |
 
 The T4T glossary file (`106-GLOeng-t4t.usfm`) holds only its `\id` line, so the app
 treats T4T as having no glossary.
-
-To update to a newer eBible release, replace a whole folder with a fresh unzip, then
-regenerate its checksum file, for example:
-
-```bash
-cd bible-source/ebible/eng-kjv2006 && shasum -a 256 * > ../eng-kjv2006.SHA256SUMS
-```
 
 ## Licences
 
 The notices the app prints on the About page are in `src/lib/bible/edition.ts`.
 
-- **Public domain:** KJV (both folders and the Cambridge Paragraph Bible), Geneva,
-  Douay-Rheims, RV, ASV, WEB, WMB, BSB, MSB. For the KJV, letters patent issued by King
-  James mean that printing it in the United Kingdom, or importing printed copies into
-  the UK, needs permission. "World English Bible" and "World Messianic Bible" are
-  trademarks: the text must not be changed under those names.
-- **Wycliffe (Terry Noble):** CC BY-NC-ND 4.0. Share unchanged, not for profit.
-- **Translation for Translators (Ellis W. Deibler, Jr.):** CC BY-SA 4.0.
+- **KJV:** letters patent issued by King James mean that printing it in the United
+  Kingdom, or importing printed copies into the UK, needs permission.
+- **World English Bible** and **World Messianic Bible** are trademarks: the text must
+  not be changed under those names. So are "The Text-Critical English New Testament" and
+  "Byzantine Text Version".
+- **CC BY-NC-ND 4.0** (Wycliffe, EMTV): share unchanged, not for profit.
+- **CC BY-SA 4.0** and **CC BY 4.0**: share with the copyright notice; CC BY-SA copies
+  must use the same licence.
 - **NET Bible (Biblical Studies Press):** free non-commercial use of the text without the
   notes, with the acknowledgment printed on the About page. See
   https://netbible.com/copyright/.
+
+Translations that are not offered, and why, are listed in the main README under "Why
+is ______ not an option?".

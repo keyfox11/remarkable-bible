@@ -271,9 +271,13 @@ export function paginateFlow(
 			const firstIndex = samePos(from, START)
 				? 0
 				: candidates.findIndex((c) => samePos(c.pos, from));
+			// The middle of the line a candidate is on. Measured from the character, then
+			// set to the line's own middle: a raised verse number sits higher than the
+			// line's text, and would otherwise seem to fit when the line does not.
 			const center = (c: Candidate) => {
 				const r = charRect(c);
-				return (r.top + r.bottom) / 2 - base;
+				const mid = (r.top + r.bottom) / 2 - base;
+				return top + (Math.floor((mid - top) / lineHeight) + 0.5) * lineHeight;
 			};
 			// First word, at or after `from`, that does not fit on this page.
 			let lo = Math.max(0, firstIndex);

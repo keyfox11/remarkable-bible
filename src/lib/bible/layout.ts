@@ -9,6 +9,7 @@ import {
 	BODY_TYPES,
 	HEADING_TYPES,
 	INTRO_TYPES,
+	TITLE_TYPES,
 	REFERENCE_TYPES,
 	type Book,
 	type BlockType,
@@ -91,7 +92,9 @@ export function chapterHeading(book: ChapterNaming, chapter: number) {
 const BODY = new Set<string>(BODY_TYPES);
 const HEADINGS = new Set<string>(HEADING_TYPES);
 const REFERENCES = new Set<string>(REFERENCE_TYPES);
-const INTRO = new Set<string>(INTRO_TYPES);
+// Introductions, and title lines that come after other text, are shown as they are.
+const TITLE = new Set<string>(TITLE_TYPES);
+const INTRO = new Set<string>([...INTRO_TYPES, ...TITLE_TYPES]);
 
 /**
  * Build the blocks for one book's text.
@@ -219,8 +222,13 @@ export function buildFlow(book: Book, options: BibleOptions, withTitle: boolean)
 					const atStart = segs.every((s) => s.k === 'chap' || s.k === 'cell');
 					if (!atStart) segs.push({ k: 'space' });
 					const shown = item.pub ?? item.n;
-					// A printed Bible leaves out verse number 1 after a large chapter number.
-					if (!(drop && atStart && shown === '1'))
+					// A printed Bible leaves out verse number 1 after a large chapter number,
+					// unless the verse is empty: then its number is all there is to show.
+					const empty =
+						items
+							.slice(items.indexOf(item) + 1)
+							.find((i) => i.k === 'verse' || i.k === 'text')?.k !== 'text';
+					if (!(drop && atStart && shown === '1' && !empty))
 						segs.push({ k: 'vnum', n: shown, unit: blockUnit });
 					continue;
 				}
@@ -249,9 +257,11 @@ export function buildFlow(book: Book, options: BibleOptions, withTitle: boolean)
 				segs,
 				chapter: source.chapter,
 				anchor: takeAnchor(),
-				keepWithNext: false,
-				// A table row is laid out as a grid, so it stays whole.
-				splittable: !isRow,
+				// A title line stays with the text after it.
+				keepWithNext: TITLE.has(source.type),
+				// A table row is laid out as a grid, and a title line has its own line
+				// height, so each stays whole.
+				splittable: !isRow && !TITLE.has(source.type),
 				breakBefore: takeBreak(),
 			});
 		}

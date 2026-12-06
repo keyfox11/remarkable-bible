@@ -12,6 +12,7 @@
 		getTranslation,
 		loadEdition,
 		sourceFor,
+		translationGroups,
 		translations,
 	} from '$lib/bible/edition';
 	import {
@@ -42,7 +43,6 @@
 	const translation = $derived(getTranslation(options.translation));
 	/** What the chosen edition has: settings it cannot use are greyed out. */
 	const features = $derived(availableFeatures(options));
-	const groups = ['Classic', 'Modern'] as const;
 
 	let showHelp = $state(page.url.searchParams.get('help') !== '0');
 	let showMenu = $state(true);
@@ -182,7 +182,7 @@
 			<fieldset>
 				<label for="translation">Translation</label>
 				<select id="translation" bind:value={settings.options.translation}>
-					{#each groups as group}
+					{#each translationGroups as group}
 						<optgroup label={group}>
 							{#each translations.filter((t) => t.group === group) as t (t.id)}
 								<option value={t.id}>{t.name}</option>
@@ -196,7 +196,8 @@
 					type="checkbox"
 					id="apocrypha"
 					disabled={!features.apocrypha}
-					bind:checked={settings.options.apocrypha} />
+					checked={translation.apocryphaAlways || settings.options.apocrypha}
+					onchange={(e) => (settings.options.apocrypha = e.currentTarget.checked)} />
 				<label for="apocrypha">Include the Apocrypha</label>
 			</div>
 			<div class="checkbox" class:unavailable={!features.frontMatter}>
@@ -213,7 +214,7 @@
 					id="glossary"
 					disabled={!features.glossary}
 					bind:checked={settings.options.glossary} />
-				<label for="glossary">Add the glossary at the back</label>
+				<label for="glossary">Add the glossary and appendices at the back</label>
 			</div>
 
 			<h3>Text</h3>

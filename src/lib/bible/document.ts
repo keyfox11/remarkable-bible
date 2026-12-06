@@ -1,7 +1,7 @@
 /**
  * Builds the list of pages for the whole PDF.
  */
-import type { Edition } from './edition';
+import { getTranslation, includesApocrypha, type Edition } from './edition';
 import { blockHTML, buildFlow, buildTitleBlocks, type FlowBlock } from './layout';
 import { paginateFlow } from './paginate';
 import type { BibleOptions } from './settings.svelte';
@@ -49,16 +49,16 @@ export type BiblePage =
 	| {
 			kind: 'text';
 			key: string;
-			/** Null for front matter and the glossary. */
+			/** Null for front and back matter. */
 			book: BookInfo | null;
-			/** For front matter and the glossary: what the page is part of. */
+			/** For front and back matter: what the page is part of. */
 			part?: PartInfo;
 			chapter: number | null;
 			html: string;
 			id?: string;
 	  };
 
-/** A preface, introduction, dedication or glossary. */
+/** A preface, introduction, dedication, glossary or appendix. */
 export interface PartInfo {
 	code: string;
 	name: string;
@@ -68,7 +68,9 @@ export interface BibleDocument {
 	pages: BiblePage[];
 	testaments: { testament: Testament; books: BookInfo[] }[];
 	front: PartInfo[];
-	glossary: PartInfo | null;
+	back: PartInfo[];
+	/** Date of the source files. */
+	released: string;
 }
 
 function partInfo(book: Book): PartInfo {
@@ -124,13 +126,17 @@ export async function buildDocument(
 		{ kind: 'contents', key: 'contents' },
 	];
 
-	const books = edition.books.filter((b) => options.apocrypha || b.place !== 'APOC');
+	const apocrypha = includesApocrypha(
+		getTranslation(options.translation),
+		options.apocrypha,
+	);
+	const books = edition.books.filter((b) => apocrypha || b.place !== 'APOC');
 	const front = options.frontMatter ? edition.front : [];
-	const glossary = options.glossary ? edition.glossary : null;
-	const total = books.length + front.length + (glossary ? 1 : 0);
+	const back = options.glossary ? edition.back : [];
+	const total = books.length + front.length + back.length;
 	let done = 0;
 
-	/** Front matter and the glossary: text pages with no chapter tabs. */
+	/** Front and back matter: text pages with no chapter tabs. */
 	async function addPart(book: Book) {
 		onProgress(book.name, done, total);
 		await nextFrame();
@@ -192,12 +198,13 @@ export async function buildDocument(
 			done++;
 		}
 	}
-	if (glossary && !(await addPart(glossary))) return null;
+	for (const book of back) if (!(await addPart(book))) return null;
 	onProgress('Done', total, total);
 	return {
 		pages,
 		testaments,
 		front: front.map(partInfo),
-		glossary: glossary ? partInfo(glossary) : null,
+		back: back.map(partInfo),
+		released: edition.released,
 	};
 }

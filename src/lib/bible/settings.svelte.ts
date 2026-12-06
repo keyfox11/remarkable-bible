@@ -14,7 +14,7 @@ export interface BibleOptions {
 	apocrypha: boolean;
 	/** Include the edition's preface, introduction or dedication, if it has one. */
 	frontMatter: boolean;
-	/** Add the edition's glossary at the back, if it has one. */
+	/** Add the edition's glossary and appendices at the back, if it has any. */
 	glossary: boolean;
 	/** Show parallel passage references under headings, if the edition has them. */
 	parallelRefs: boolean;
@@ -133,5 +133,9 @@ export class BibleSettings {
 export function availableFeatures(options: BibleOptions): SourceFeatures {
 	const translation = getTranslation(options.translation);
 	const features = sourceFor(translation, options.apocrypha).features;
-	return { ...features, apocrypha: hasApocrypha(translation) };
+	// An edition that always has its Apocrypha offers no choice.
+	return {
+		...features,
+		apocrypha: hasApocrypha(translation) && !translation.apocryphaAlways,
+	};
 }

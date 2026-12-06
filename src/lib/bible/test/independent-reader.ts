@@ -31,6 +31,7 @@ const PARAGRAPH_MARKERS = [
 	'toc1',
 	'toc2',
 	'toc3',
+	'periph',
 	'mt1',
 	'mt2',
 	'mt3',
@@ -38,9 +39,12 @@ const PARAGRAPH_MARKERS = [
 	'imt1',
 	'imt4',
 	'is1',
+	'is2',
 	'ip',
 	'im',
 	'imi',
+	'ipi',
+	'iq1',
 	'ili',
 	'iex',
 	'ib',
@@ -74,6 +78,7 @@ const PARAGRAPH_MARKERS = [
 	'q3',
 	'qr',
 	'qc',
+	'pr',
 	'tr',
 	'b',
 ];
@@ -98,6 +103,7 @@ const TEXT_PARAGRAPHS = new Set([
 	'q3',
 	'qr',
 	'qc',
+	'pr',
 	'tr',
 ]);
 const HEADINGS = new Set(['d', 's1', 's2', 'ms1', 'ms2', 'qa', 'sp']);
@@ -110,15 +116,19 @@ const ALWAYS_SHOWN = new Set([
 	'imt1',
 	'imt4',
 	'is1',
+	'is2',
 	'ip',
 	'im',
 	'imi',
+	'ipi',
+	'iq1',
 	'ili',
 	'iex',
 ]);
-const SKIPPED = new Set(['ide', 'h', 'toc1', 'toc2', 'toc3', 'b', 'ib', 'cp']);
+const SKIPPED = new Set(['ide', 'h', 'toc1', 'toc2', 'toc3', 'periph', 'b', 'ib', 'cp']);
 
-const CHARACTER_MARKERS = 'w|add|nd|wj|tl|it|bd|em|bk|k|qs|qt|sc|sup|wh|xt|tc1|tc2';
+const CHARACTER_MARKERS =
+	'w|add|nd|wj|tl|it|bd|em|bk|k|qs|qt|sc|sup|wh|xt|va|qac|ord|tc1|tc2';
 
 function clean(text: string, options: ExpectedOptions) {
 	let out = text
@@ -142,6 +152,8 @@ export function readExpected(source: string, options: ExpectedOptions): Expected
 		// footnotes and cross-references are not scripture text and are not shown
 		.replace(/\\f .*?\\f\*/gs, '')
 		.replace(/\\x .*?\\x\*/gs, '')
+		// pictures are not printed, and their captions with them
+		.replace(/\\fig .*?\\fig\*/gs, '')
 		// Strong's numbers: `\w word|strong="H1234"\w*` → `word`
 		.replace(/\\\+?w ([^|\\]*)\|[^\\]*\\\+?w\*/g, '$1')
 		// the number a verse is printed with (`\v 12a \vp 1\vp*`) is not text
