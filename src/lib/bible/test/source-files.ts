@@ -1,11 +1,11 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import type { EditionId } from '../edition';
+import type { SourceId } from '../edition';
 
 export const sourceRoot = resolve(__dirname, '../../../../bible-source/ebible');
 
 /** Read the USFM files of an edition straight from disk. */
-export function readEditionFiles(id: EditionId): Record<string, string> {
+export function readEditionFiles(id: SourceId): Record<string, string> {
 	const dir = join(sourceRoot, id);
 	const files: Record<string, string> = {};
 	for (const name of readdirSync(dir)

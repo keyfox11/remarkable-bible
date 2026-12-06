@@ -7,7 +7,13 @@
 	import '$lib/bible/text.scss';
 	import BiblePageView from '$lib/bible/components/BiblePageView.svelte';
 	import HelpModal from './HelpModal.svelte';
-	import { loadEdition } from '$lib/bible/edition';
+	import {
+		editionCharacters,
+		getTranslation,
+		loadEdition,
+		sourceFor,
+		translations,
+	} from '$lib/bible/edition';
 	import {
 		buildDocument,
 		PAGE,
@@ -15,6 +21,7 @@
 		type BibleDocument,
 	} from '$lib/bible/document';
 	import {
+		availableFeatures,
 		BibleSettings,
 		changedOptions,
 		layoutOptions,
@@ -32,6 +39,10 @@
 
 	const settings = new BibleSettings(parseOptions(page.url.searchParams.get('settings')));
 	const options = $derived(settings.options);
+	const translation = $derived(getTranslation(options.translation));
+	/** What the chosen edition has: settings it cannot use are greyed out. */
+	const features = $derived(availableFeatures(options));
+	const groups = ['Classic', 'Modern'] as const;
 
 	let showHelp = $state(page.url.searchParams.get('help') !== '0');
 	let showMenu = $state(true);
@@ -108,16 +119,21 @@
 		const timer = setTimeout(async () => {
 			try {
 				error = '';
+				progress = { label: 'Reading the source text', done: 0, total: 1 };
+				const source = sourceFor(
+					getTranslation(snapshot.translation),
+					snapshot.apocrypha,
+				);
+				const edition = await loadEdition(source.id);
+				if (id !== run) return;
 				progress = { label: 'Loading fonts', done: 0, total: 1 };
 				await loadFonts(
 					snapshot.textFont,
 					snapshot.titleFont,
 					snapshot.navFont,
 					snapshot.textSize,
+					editionCharacters(edition),
 				);
-				if (id !== run) return;
-				progress = { label: 'Reading the source text', done: 0, total: 1 };
-				const edition = await loadEdition(snapshot.edition);
 				if (id !== run) return;
 				const result = await buildDocument(
 					edition,
@@ -138,8 +154,7 @@
 	});
 
 	const busy = $derived(
-		!doc ||
-			(docOptions !== null && JSON.stringify(docOptions) !== layoutKey),
+		!doc || (docOptions !== null && JSON.stringify(docOptions) !== layoutKey),
 	);
 
 	function onHelpClose() {
@@ -151,7 +166,7 @@
 </script>
 
 <svelte:head>
-	<title>The Holy Bible · King James Version</title>
+	<title>The Holy Bible · {translation.name}</title>
 	<link rel="preconnect" href="https://fonts.googleapis.com" />
 	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
 	<link rel="stylesheet" href={fontURL} />
@@ -164,63 +179,97 @@
 		<h2>Settings</h2>
 		<form onsubmit={(e) => e.preventDefault()}>
 			<h3>Edition</h3>
-			<div class="checkbox">
+			<fieldset>
+				<label for="translation">Translation</label>
+				<select id="translation" bind:value={settings.options.translation}>
+					{#each groups as group}
+						<optgroup label={group}>
+							{#each translations.filter((t) => t.group === group) as t (t.id)}
+								<option value={t.id}>{t.name}</option>
+							{/each}
+						</optgroup>
+					{/each}
+				</select>
+			</fieldset>
+			<div class="checkbox" class:unavailable={!features.apocrypha}>
 				<input
 					type="checkbox"
 					id="apocrypha"
-					checked={options.edition === 'eng-kjv'}
-					onchange={(e) =>
-						(settings.options.edition = e.currentTarget.checked
-							? 'eng-kjv'
-							: 'eng-kjv2006')} />
+					disabled={!features.apocrypha}
+					bind:checked={settings.options.apocrypha} />
 				<label for="apocrypha">Include the Apocrypha</label>
 			</div>
-			<div class="checkbox">
+			<div class="checkbox" class:unavailable={!features.frontMatter}>
 				<input
 					type="checkbox"
-					id="preface"
-					disabled={options.edition !== 'eng-kjv'}
-					bind:checked={settings.options.showPreface} />
-				<label for="preface">
-					Include “The Translators to the Reader” (1611 preface, Apocrypha edition only)
-				</label>
+					id="frontMatter"
+					disabled={!features.frontMatter}
+					bind:checked={settings.options.frontMatter} />
+				<label for="frontMatter">Include the edition’s preface and introduction</label>
+			</div>
+			<div class="checkbox" class:unavailable={!features.glossary}>
+				<input
+					type="checkbox"
+					id="glossary"
+					disabled={!features.glossary}
+					bind:checked={settings.options.glossary} />
+				<label for="glossary">Add the glossary at the back</label>
 			</div>
 
 			<h3>Text</h3>
 			<fieldset>
 				<label for="addedWords">Words added by the translators</label>
-				<select id="addedWords" bind:value={settings.options.addedWords}>
+				<select
+					id="addedWords"
+					disabled={!features.add}
+					bind:value={settings.options.addedWords}>
 					<option value="italic">Italics</option>
 					<option value="plain">Plain</option>
 				</select>
 			</fieldset>
 			<fieldset>
 				<label for="divineName">LORD and GOD</label>
-				<select id="divineName" bind:value={settings.options.divineName}>
+				<select
+					id="divineName"
+					disabled={!features.nd}
+					bind:value={settings.options.divineName}>
 					<option value="small-caps">As in a printed Bible (small capitals)</option>
 					<option value="source">Full capitals, as in the source</option>
 				</select>
 			</fieldset>
 			<fieldset>
 				<label for="wordsOfJesus">Words of Jesus</label>
-				<select id="wordsOfJesus" bind:value={settings.options.wordsOfJesus}>
+				<select
+					id="wordsOfJesus"
+					disabled={!features.wj}
+					bind:value={settings.options.wordsOfJesus}>
 					<option value="bold">Bold</option>
 					<option value="plain">Plain</option>
 				</select>
 			</fieldset>
-			<div class="checkbox">
+			<div class="checkbox" class:unavailable={!features.headings}>
 				<input
 					type="checkbox"
 					id="headings"
+					disabled={!features.headings}
 					bind:checked={settings.options.showHeadings} />
 				<label for="headings">
-					Show Psalm titles, Psalm 119 letters and other headings from the source
+					Show headings from the source (Psalm titles, section headings)
 				</label>
 			</div>
-			<div class="checkbox">
+			<div class="checkbox" class:unavailable={!features.references}>
+				<input
+					type="checkbox"
+					id="parallelRefs"
+					disabled={!features.references}
+					bind:checked={settings.options.parallelRefs} />
+				<label for="parallelRefs">Show parallel passage references under headings</label>
+			</div>
+			<div class="checkbox" class:unavailable={!features.pilcrows}>
 				<input
 					type="checkbox"
 					id="pilcrows"
+					disabled={!features.pilcrows}
 					bind:checked={settings.options.showPilcrows} />
 				<label for="pilcrows">Show ¶ marks</label>
 			</div>
@@ -293,6 +342,13 @@
 				<label for="darkCover">Dark cover</label>
 			</div>
 			<div class="checkbox">
+				<input
+					type="checkbox"
+					id="coverSubtitle"
+					bind:checked={settings.options.coverSubtitle} />
+				<label for="coverSubtitle">Show the translation’s name on the cover</label>
+			</div>
+			<div class="checkbox">
 				<input type="checkbox" id="highres" bind:checked={enableHighResolution} />
 				<label for="highres">Print in high resolution (bigger file)</label>
 			</div>
@@ -346,7 +402,8 @@
 				page={p}
 				{doc}
 				options={docOptions}
-				flowClass={flowClasses(docOptions)} />
+				flowClass={flowClasses(docOptions)}
+				coverSubtitle={options.coverSubtitle} />
 		{/each}
 	{:else}
 		<article class="loading">
@@ -466,6 +523,9 @@
 			color: var(--text);
 			margin: 1rem 0 0;
 		}
+		.checkbox.unavailable label {
+			opacity: 0.45;
+		}
 		.checkbox {
 			margin: 0 0 0 0.5rem;
 			display: flex;
@@ -493,6 +553,9 @@
 			select {
 				width: 100%;
 				text-overflow: ellipsis;
+			}
+			&:has(select:disabled) label {
+				opacity: 0.45;
 			}
 			label {
 				font-size: 0.75rem;

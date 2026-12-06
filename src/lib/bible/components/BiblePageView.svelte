@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { BiblePage, BibleDocument } from '../document';
-	import { editions, testamentLabels, testamentNames } from '../edition';
-	import { chapterLabel } from '../layout';
+	import { getTranslation, sourceFor, testamentLabels, testamentNames } from '../edition';
+	import { chapterLabel, chapterName } from '../layout';
 	import type { BibleOptions } from '../settings.svelte';
 	import SideNav from './SideNav.svelte';
 	import TopNav from './TopNav.svelte';
@@ -11,14 +11,18 @@
 		doc,
 		options,
 		flowClass = '',
+		coverSubtitle = false,
 	}: {
 		page: BiblePage;
 		doc: BibleDocument;
 		options: BibleOptions;
 		flowClass?: string;
+		/** Show the translation's name on the cover (a live setting: no new typesetting). */
+		coverSubtitle?: boolean;
 	} = $props();
 
-	const edition = $derived(editions[options.edition]);
+	const translation = $derived(getTranslation(options.translation));
+	const source = $derived(sourceFor(translation, options.apocrypha));
 
 	const crumbs = $derived.by(() => {
 		switch (page.kind) {
@@ -37,7 +41,8 @@
 					{ label: page.book.name, href: `#${page.book.code}` },
 				];
 			case 'text':
-				if (!page.book) return [{ label: 'Preface', href: '#preface' }];
+				if (!page.book)
+					return page.part ? [{ label: page.part.name, href: `#${page.part.code}` }] : [];
 				return [
 					{
 						label: testamentLabels[page.book.testament],
@@ -45,7 +50,7 @@
 					},
 					{ label: page.book.name, href: `#${page.book.code}` },
 					{
-						label: chapterLabel(page.book.code, page.chapter ?? page.book.chapters[0]),
+						label: chapterLabel(page.book, page.chapter ?? page.book.chapters[0]),
 						href: `#${page.book.code}-${page.chapter ?? page.book.chapters[0]}`,
 					},
 				];
@@ -57,23 +62,39 @@
 	const gridColumns = (count: number) =>
 		count <= 6 ? 3 : count <= 16 ? 4 : count <= 36 ? 6 : count <= 64 ? 8 : 10;
 
-	const settingsSummary = $derived(
-		[
-			options.addedWords === 'italic' ? 'added words in italics' : 'added words plain',
-			options.divineName === 'small-caps'
-				? 'LORD in small capitals'
-				: 'LORD as in the source',
-			options.wordsOfJesus === 'bold' ? 'words of Jesus in bold' : 'words of Jesus plain',
-			options.showHeadings ? 'source headings shown' : 'source headings hidden',
-			options.showPilcrows ? '¶ marks shown' : '¶ marks hidden',
+	/** The settings that apply to this edition, in words. */
+	const settingsSummary = $derived.by(() => {
+		const f = source.features;
+		return [
+			f.add &&
+				(options.addedWords === 'italic'
+					? 'added words in italics'
+					: 'added words plain'),
+			f.nd &&
+				(options.divineName === 'small-caps'
+					? 'LORD in small capitals'
+					: 'LORD as in the source'),
+			f.wj &&
+				(options.wordsOfJesus === 'bold'
+					? 'words of Jesus in bold'
+					: 'words of Jesus plain'),
+			f.headings &&
+				(options.showHeadings ? 'source headings shown' : 'source headings hidden'),
+			f.references &&
+				(options.parallelRefs
+					? 'parallel references shown'
+					: 'parallel references hidden'),
+			f.pilcrows && (options.showPilcrows ? '¶ marks shown' : '¶ marks hidden'),
 			options.verseLayout === 'paragraphs' ? 'source paragraphs' : 'one verse per line',
 			options.pageBreaks === 'book' ? 'new page per book' : 'new page per chapter',
 			options.chapterStyle === 'drop-number'
 				? 'large chapter numbers'
 				: 'chapter headings',
-			'translators’ margin notes not included',
-		].join(' · '),
-	);
+			'footnotes and cross-references not included',
+		]
+			.filter(Boolean)
+			.join(' · ');
+	});
 </script>
 
 {#if page.kind === 'cover'}
@@ -81,7 +102,9 @@
 		<div class="cover-inner">
 			<h1>The Holy Bible</h1>
 			<p class="rule"></p>
-			<p class="subtitle">King James Version</p>
+			{#if coverSubtitle}
+				<p class="subtitle">{translation.name}</p>
+			{/if}
 		</div>
 	</article>
 {:else}
@@ -97,12 +120,14 @@
 			<SideNav
 				bookCode={page.book.code}
 				chapters={page.book.chapters}
+				names={page.book.chapterNames}
 				active={page.chapter}
 				left={options.sideNavLeft} />
 		{:else if page.kind === 'book'}
 			<SideNav
 				bookCode={page.book.code}
 				chapters={page.book.chapters}
+				names={page.book.chapterNames}
 				active={null}
 				left={options.sideNavLeft} />
 		{:else}
@@ -120,7 +145,9 @@
 					style:grid-template-columns="repeat({gridColumns(page.book.chapters.length)},
 					1fr)">
 					{#each page.book.chapters as chapter (chapter)}
-						<li><a href="#{page.book.code}-{chapter}">{chapter}</a></li>
+						<li>
+							<a href="#{page.book.code}-{chapter}">{chapterName(page.book, chapter)}</a>
+						</li>
 					{/each}
 				</ol>
 			</div>
@@ -156,33 +183,31 @@
 						</ol>
 					</section>
 				{/each}
-				{#if options.showPreface && options.edition === 'eng-kjv'}
-					<p class="preface-link"><a href="#preface">The Translators to the Reader</a></p>
+				{#if doc.front.length || doc.glossary}
+					<p class="part-links">
+						{#each [...doc.front, ...(doc.glossary ? [doc.glossary] : [])] as part, i (part.code)}
+							{#if i > 0}<span class="sep">·</span>{/if}
+							<a href="#{part.code}">{part.name}</a>
+						{/each}
+					</p>
 				{/if}
 			</div>
 		{:else if page.kind === 'about'}
 			<div class="content about">
 				<h2 class="page-heading">About this edition</h2>
-				<p><strong>{edition.name}</strong></p>
-				<p>{edition.description}</p>
+				<p><strong>{translation.name}</strong></p>
+				<p>{source.description}</p>
 				<p>
-					Scripture text from eBible.org, release of {edition.released}, edition
-					<code>{edition.id}</code>
+					Scripture text from eBible.org, release of {source.released}, edition
+					<code>{source.id}</code>
 					. The text is reproduced exactly as published. The typesetting adds only layout:
 					verse and chapter numbers, page breaks and links.
 				</p>
 				<p class="small">Settings: {settingsSummary}.</p>
 				<h3>Copyright</h3>
-				<p class="small">
-					The King James Version is in the public domain. Letters patent issued by King
-					James with no expiration date mean that printing this translation in the United
-					Kingdom, or importing printed copies into the UK, needs permission. Outside the
-					UK it is in the public domain.
-				</p>
-				<p class="small">
-					This free text of the King James Version is brought to you courtesy of the
-					Crosswire Bible Society and eBible.org.
-				</p>
+				{#each translation.notices as notice}
+					<p class="small">{notice}</p>
+				{/each}
 				<h3>Thanks</h3>
 				<p class="small">
 					Page design based on the Remarkably Organized planner by Brian Schwabauer (MIT
@@ -242,7 +267,10 @@
 		}
 		.subtitle {
 			font-size: 1.6rem;
-			margin: 0;
+			line-height: 1.3;
+			margin: 0 auto;
+			max-width: 32rem;
+			text-wrap: balance;
 			letter-spacing: 0.08em;
 		}
 	}
@@ -358,9 +386,15 @@
 				line-height: 1.3rem;
 			}
 		}
-		.preface-link a {
-			color: var(--text-high);
+		.part-links {
 			font-size: 0.9rem;
+			a {
+				color: var(--text-high);
+			}
+			.sep {
+				margin: 0 0.4rem;
+				color: var(--text-low);
+			}
 		}
 	}
 

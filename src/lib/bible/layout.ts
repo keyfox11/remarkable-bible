@@ -5,29 +5,37 @@
  * whitespace inside scripture text. The same function renders the measuring copy, the
  * printed pages and the text check in the tests.
  */
-import type { Book, BlockType, Inline } from './usfm';
+import {
+	BODY_TYPES,
+	HEADING_TYPES,
+	INTRO_TYPES,
+	REFERENCE_TYPES,
+	type Book,
+	type BlockType,
+	type Inline,
+} from './usfm';
 import type { BibleOptions } from './settings.svelte';
 
 export type Seg =
 	/** The space between two verses. Layout only. */
 	| { k: 'space' }
 	/** A verse number. Layout only. */
-	| { k: 'vnum'; n: string }
+	| { k: 'vnum'; n: string; unit: string }
 	/** A large chapter number at the start of a chapter. Layout only. */
-	| { k: 'chap'; n: number }
+	| { k: 'chap'; n: string }
+	/** The start of a table cell. Layout only. */
+	| { k: 'cell'; n: number }
 	/** Source text. `unit` names the verse or heading it belongs to. */
 	| {
 			k: 'text';
 			text: string;
 			unit: string;
-			add?: boolean;
-			nd?: boolean;
-			wj?: boolean;
-			tl?: boolean;
+			/** Character styles from the source, space separated. */
+			style: string;
 			pil?: boolean;
 	  };
 
-export type FlowBlockType = BlockType | 'mt1' | 'mt2' | 'chead';
+export type FlowBlockType = BlockType | 'mt1' | 'mt2' | 'mt3' | 'mt4' | 'chead';
 
 export interface FlowBlock {
 	type: FlowBlockType;
@@ -44,7 +52,7 @@ export interface FlowBlock {
 	splittable: boolean;
 	/** In "chapter" page break mode, this block starts a new page. */
 	breakBefore: boolean;
-	/** Layout-only text, such as "Chapter 4". Not source text. */
+	/** Layout-only text, such as "Chapter 4". Not source text, except a `\cl` label. */
 	label?: string;
 }
 
@@ -58,16 +66,36 @@ export function verseUnit(book: string, chapter: number | null, verse: string) {
 	return `${book}.${chapter}.${verse}`;
 }
 
-/** The label for a chapter in headings and the top bar. */
-export function chapterLabel(bookCode: string, chapter: number) {
-	return bookCode === 'PSA' ? `Psalm ${chapter}` : `Chapter ${chapter}`;
+/** What is needed to name a book's chapters. */
+export type ChapterNaming = Pick<
+	Book,
+	'code' | 'chapterNames' | 'chapterLabelWord' | 'chapterLabels'
+>;
+
+/** How a chapter is numbered in print: `\cp` if the edition gives one. */
+export function chapterName(book: Pick<Book, 'chapterNames'>, chapter: number) {
+	return book.chapterNames[chapter] ?? String(chapter);
 }
 
-const HEADING_TYPES = new Set<FlowBlockType>(['d', 's1', 'ms1', 'imt1', 'is1']);
+/** The label for a chapter in the top bar, e.g. "Chapter 4", "Psalm 62". */
+export function chapterLabel(book: ChapterNaming, chapter: number) {
+	const word = book.chapterLabelWord ?? (book.code === 'PSA' ? 'Psalm' : 'Chapter');
+	return `${word} ${chapterName(book, chapter)}`;
+}
+
+/** The heading for a chapter in "heading" style: the edition's own label, if it has one. */
+export function chapterHeading(book: ChapterNaming, chapter: number) {
+	return book.chapterLabels[chapter] ?? chapterLabel(book, chapter);
+}
+
+const BODY = new Set<string>(BODY_TYPES);
+const HEADINGS = new Set<string>(HEADING_TYPES);
+const REFERENCES = new Set<string>(REFERENCE_TYPES);
+const INTRO = new Set<string>(INTRO_TYPES);
 
 /**
  * Build the blocks for one book's text.
- * @param withTitle put the book's main title first (one-chapter books and the preface)
+ * @param withTitle put the book's main title first (one-chapter books, front matter)
  */
 export function buildFlow(book: Book, options: BibleOptions, withTitle: boolean) {
 	const blocks: FlowBlock[] = [];
@@ -76,11 +104,11 @@ export function buildFlow(book: Book, options: BibleOptions, withTitle: boolean)
 
 	// Titles always get unit numbers first, so numbering does not depend on options.
 	extra = book.titles.length;
-	if (withTitle) blocks.push(...buildTitleBlocks(book, options));
+	if (withTitle) blocks.push(...buildTitleBlocks(book));
 
 	let verse: string | null = null;
 	let currentChapter: number | null = null;
-	let pendingDrop: number | null = null;
+	let pendingDrop: string | null = null;
 	let pendingAnchor: string | null = null;
 	let pendingBreak = false;
 
@@ -89,7 +117,7 @@ export function buildFlow(book: Book, options: BibleOptions, withTitle: boolean)
 			currentChapter = source.chapter;
 			verse = null;
 		}
-		const isHeading = HEADING_TYPES.has(source.type);
+		const isHeading = HEADINGS.has(source.type) || REFERENCES.has(source.type);
 		// Unit numbers are given to every heading, shown or not, so they stay stable.
 		const unit =
 			isHeading || source.items[0]?.k !== 'verse' ? nextExtraUnit(source.type) : '';
@@ -103,7 +131,7 @@ export function buildFlow(book: Book, options: BibleOptions, withTitle: boolean)
 					type: 'chead',
 					cls: '',
 					segs: [],
-					label: chapterLabel(book.code, n),
+					label: chapterHeading(book, n),
 					chapter: n,
 					anchor: pendingAnchor,
 					keepWithNext: true,
@@ -113,23 +141,21 @@ export function buildFlow(book: Book, options: BibleOptions, withTitle: boolean)
 				pendingAnchor = null;
 				pendingBreak = false;
 			} else {
-				pendingDrop = n;
+				pendingDrop = chapterName(book, n);
 			}
 		}
 
-		if (
-			isHeading &&
-			!options.showHeadings &&
-			source.type !== 'imt1' &&
-			source.type !== 'is1'
-		) {
-			continue;
+		// A heading may hold verses (a psalm title that is verse 1): that is verse text.
+		const verseHeading = isHeading && source.items.some((i) => i.k === 'verse');
+		if (!verseHeading) {
+			if (HEADINGS.has(source.type) && !options.showHeadings) continue;
+			if (REFERENCES.has(source.type) && !options.parallelRefs) continue;
 		}
 
-		if (source.type === 'b') {
+		if (source.type === 'b' || source.type === 'ib') {
 			if (options.verseLayout === 'paragraphs') {
 				blocks.push({
-					type: 'b',
+					type: source.type,
 					cls: '',
 					segs: [],
 					chapter: source.chapter,
@@ -141,11 +167,14 @@ export function buildFlow(book: Book, options: BibleOptions, withTitle: boolean)
 			continue;
 		}
 
-		if (isHeading) {
+		if (isHeading && !verseHeading) {
+			const segs = inlineSegs(source.items, unit, options);
+			// An empty heading prints nothing.
+			if (!segs.length) continue;
 			blocks.push({
 				type: source.type,
 				cls: '',
-				segs: inlineSegs(source.items, unit, options),
+				segs,
 				chapter: source.chapter,
 				anchor: takeAnchor(),
 				keepWithNext: true,
@@ -155,18 +184,28 @@ export function buildFlow(book: Book, options: BibleOptions, withTitle: boolean)
 			continue;
 		}
 
-		// Paragraphs and poetry lines. In verse-per-line mode every verse is its own block.
+		if (!BODY.has(source.type) && !INTRO.has(source.type) && !verseHeading)
+			throw new Error(`No layout for \\${source.type}`);
+
+		// Scripture paragraphs, poetry lines, table rows and introductions. In
+		// verse-per-line mode every verse is its own block (a table row is one already).
+		const isRow = source.type === 'tr';
 		const pieces =
-			options.verseLayout === 'verse-per-line'
+			options.verseLayout === 'verse-per-line' && BODY.has(source.type) && !isRow
 				? splitAtVerses(source.items)
 				: [source.items];
 		for (const items of pieces) {
 			const segs: Seg[] = [];
-			let blockUnit = verse ? verseUnit(book.code, source.chapter, verse) : unit;
+			// Introduction text between verses is not part of the verse before it.
+			let blockUnit =
+				verse && !INTRO.has(source.type)
+					? verseUnit(book.code, source.chapter, verse)
+					: unit;
 			let drop = false;
 			if (
 				pendingDrop !== null &&
-				(source.type === 'p' || source.type === 'q1') &&
+				BODY.has(source.type) &&
+				!isRow &&
 				items.some((i) => i.k === 'verse')
 			) {
 				segs.push({ k: 'chap', n: pendingDrop });
@@ -177,39 +216,42 @@ export function buildFlow(book: Book, options: BibleOptions, withTitle: boolean)
 				if (item.k === 'verse') {
 					verse = item.n;
 					blockUnit = verseUnit(book.code, source.chapter, verse);
-					const atStart = segs.every((s) => s.k === 'chap');
+					const atStart = segs.every((s) => s.k === 'chap' || s.k === 'cell');
 					if (!atStart) segs.push({ k: 'space' });
+					const shown = item.pub ?? item.n;
 					// A printed Bible leaves out verse number 1 after a large chapter number.
-					if (!(drop && atStart && item.n === '1')) segs.push({ k: 'vnum', n: item.n });
+					if (!(drop && atStart && shown === '1'))
+						segs.push({ k: 'vnum', n: shown, unit: blockUnit });
+					continue;
+				}
+				if (item.k === 'cell') {
+					segs.push({ k: 'cell', n: item.n });
 					continue;
 				}
 				if (item.k === 'pilcrow') {
 					if (options.showPilcrows) {
-						segs.push({ k: 'text', text: item.text, unit: blockUnit, pil: true });
+						segs.push({
+							k: 'text',
+							text: item.text,
+							unit: blockUnit,
+							style: '',
+							pil: true,
+						});
 					}
 					continue;
 				}
-				segs.push({
-					k: 'text',
-					text: item.text,
-					unit: blockUnit,
-					add: item.add,
-					nd: item.nd,
-					wj: item.wj,
-					tl: item.tl,
-				});
+				segs.push({ k: 'text', text: item.text, unit: blockUnit, style: item.style });
 			}
-			const type = source.type === 'ip' ? 'ip' : source.type;
+			const vpl = options.verseLayout === 'verse-per-line' && BODY.has(source.type);
 			blocks.push({
-				type,
-				cls:
-					(options.verseLayout === 'verse-per-line' && type !== 'ip' ? 'vpl' : '') +
-					(drop ? ' has-dn' : ''),
+				type: source.type,
+				cls: (vpl ? 'vpl' : '') + (drop ? ' has-dn' : ''),
 				segs,
 				chapter: source.chapter,
 				anchor: takeAnchor(),
 				keepWithNext: false,
-				splittable: true,
+				// A table row is laid out as a grid, so it stays whole.
+				splittable: !isRow,
 				breakBefore: takeBreak(),
 			});
 		}
@@ -228,17 +270,27 @@ export function buildFlow(book: Book, options: BibleOptions, withTitle: boolean)
 	}
 }
 
-/** The book's main title lines (`\mt1`, `\mt2`) as blocks. */
-export function buildTitleBlocks(book: Book, options: BibleOptions): FlowBlock[] {
+/** The book's main title lines (`\mt1` ... `\mt4`) as blocks. */
+export function buildTitleBlocks(book: Book): FlowBlock[] {
 	return book.titles.map((title, i) => ({
-		type: i === 0 ? 'mt1' : 'mt2',
+		type: `mt${title.level}` as FlowBlockType,
 		cls: '',
-		segs: inlineSegs(title, `${book.code}~${i === 0 ? 'mt1' : 'mt2'}~${i + 1}`, options),
+		segs: title.items.map((item): Seg => {
+			if (item.k === 'text')
+				return { k: 'text', text: item.text, unit: titleUnit(i), style: item.style };
+			if (item.k === 'pilcrow')
+				return { k: 'text', text: item.text, unit: titleUnit(i), style: '', pil: true };
+			throw new Error(`Unexpected ${item.k} in ${book.code} title`);
+		}),
 		chapter: null,
 		keepWithNext: true,
 		splittable: false,
 		breakBefore: false,
 	}));
+
+	function titleUnit(i: number) {
+		return `${book.code}~mt${book.titles[i].level}~${i + 1}`;
+	}
 }
 
 function splitAtVerses(items: Inline[]): Inline[][] {
@@ -253,21 +305,14 @@ function splitAtVerses(items: Inline[]): Inline[][] {
 function inlineSegs(items: Inline[], unit: string, options: BibleOptions): Seg[] {
 	const segs: Seg[] = [];
 	for (const item of items) {
-		if (item.k === 'verse') throw new Error(`Verse marker in heading ${unit}`);
+		if (item.k === 'verse' || item.k === 'cell')
+			throw new Error(`Unexpected ${item.k} in heading ${unit}`);
 		if (item.k === 'pilcrow') {
 			if (options.showPilcrows)
-				segs.push({ k: 'text', text: item.text, unit, pil: true });
+				segs.push({ k: 'text', text: item.text, unit, style: '', pil: true });
 			continue;
 		}
-		segs.push({
-			k: 'text',
-			text: item.text,
-			unit,
-			add: item.add,
-			nd: item.nd,
-			wj: item.wj,
-			tl: item.tl,
-		});
+		segs.push({ k: 'text', text: item.text, unit, style: item.style });
 	}
 	return segs;
 }
@@ -307,6 +352,20 @@ function divineNameHTML(text: string, isRunStart: boolean) {
 		.join('');
 }
 
+/** Characters a line may break after: spaces, hyphens, dashes and slashes. */
+const BREAK_AFTER = new Set([' ', '-', '\u2010', '\u2013', '\u2014', '/', '\u2026']);
+
+/**
+ * True if a line may start at `c` when `prev` comes before it. It may say yes where the
+ * browser would not break: the paginator only uses the first such place on each line,
+ * so it must never say no where the browser could break.
+ */
+export function canStartLine(prev: string, c: string) {
+	if (c === ' ') return false;
+	// An em dash may also start a line.
+	return BREAK_AFTER.has(prev) || c === '\u2014';
+}
+
 export const START: Pos = { seg: 0, off: 0 };
 export function endPos(block: FlowBlock): Pos {
 	return { seg: block.segs.length, off: 0 };
@@ -333,6 +392,7 @@ export function blockHTML(
 	if (!isEnd) classes.push('cont');
 	const id = isStart && block.anchor ? ` id="${escapeHTML(block.anchor)}"` : '';
 	let inner = '';
+	let inCell = false;
 	if (block.label) inner += escapeHTML(block.label);
 	for (let s = from.seg; s < block.segs.length && s <= to.seg; s++) {
 		if (s === to.seg && to.off === 0) break;
@@ -341,21 +401,26 @@ export function blockHTML(
 		if (seg.k === 'space') {
 			inner += ' ';
 		} else if (seg.k === 'vnum') {
-			inner += `<span class="vn"${mark}>${escapeHTML(seg.n)}</span>`;
+			// `data-v` lets the check see a verse that has a number but no text.
+			const v = marks ? ` data-v="${escapeHTML(seg.unit)}"` : '';
+			inner += `<span class="vn"${mark}${v}>${escapeHTML(seg.n)}</span>`;
 		} else if (seg.k === 'chap') {
-			inner += `<span class="dn"${mark}>${seg.n}</span>`;
+			inner += `<span class="dn"${mark}>${escapeHTML(seg.n)}</span>`;
+		} else if (seg.k === 'cell') {
+			if (inCell) inner += '</span>';
+			inner += `<span class="tc tc${seg.n}">`;
+			inCell = true;
 		} else {
 			const start = s === from.seg ? from.off : 0;
 			const end = s === to.seg ? to.off : seg.text.length;
 			const text = seg.text.slice(start, end);
 			if (!text) continue;
-			const cls = ['t'];
-			if (seg.add) cls.push('add');
-			if (seg.nd) cls.push('nd');
-			if (seg.wj) cls.push('wj');
-			if (seg.tl) cls.push('tl');
+			const styles = seg.style ? seg.style.split(' ') : [];
+			const cls = ['t', ...styles.map((st) => `c-${st}`)];
 			if (seg.pil) cls.push('pil');
-			const body = seg.nd ? divineNameHTML(text, start === 0) : escapeHTML(text);
+			const body = styles.includes('nd')
+				? divineNameHTML(text, start === 0)
+				: escapeHTML(text);
 			if (marks) {
 				inner += `<span class="${cls.join(' ')}" data-u="${escapeHTML(seg.unit)}" data-s="${s}" data-o="${start}">${body}</span>`;
 			} else {
@@ -364,5 +429,6 @@ export function blockHTML(
 			}
 		}
 	}
+	if (inCell) inner += '</span>';
 	return `<div class="${classes.join(' ')}"${id} data-b="${index}">${inner}</div>`;
 }

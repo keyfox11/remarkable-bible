@@ -6,7 +6,15 @@
  * start of a line, found by measuring where words land. Pieces are cut only where a
  * line already starts, so the words on each page are exactly the words of those lines.
  */
-import { blockHTML, endPos, START, type FlowBlock, type Pos } from './layout';
+import { BODY_TYPES } from './usfm';
+import {
+	blockHTML,
+	canStartLine,
+	endPos,
+	START,
+	type FlowBlock,
+	type Pos,
+} from './layout';
 
 export interface Fragment {
 	block: number;
@@ -58,7 +66,7 @@ function lineStartCandidates(el: HTMLElement): Candidate[] {
 		}
 		for (let i = 0; i < text.length; i++) {
 			const c = text[i];
-			if (c !== ' ' && (prev === ' ' || prev === '-')) {
+			if (canStartLine(prev, c)) {
 				out.push({
 					pos: { seg, off: isVerseNumber ? 0 : base + i },
 					node,
@@ -84,6 +92,9 @@ function charRect(c: Candidate) {
  * empty line under the short first line. Marks both blocks by class, here and in the
  * measuring copy, so the pages are rendered the same way.
  */
+/** Blocks whose first line may sit beside a large chapter number: text, not table rows. */
+const BESIDE_DROP = new Set<string>(BODY_TYPES.filter((t) => t !== 'tr'));
+
 function markShortDrops(els: HTMLElement[], blocks: FlowBlock[], lineHeight: number) {
 	// Measure everything first, then change classes, so layout is not redone each time.
 	const short: number[] = [];
@@ -91,7 +102,7 @@ function markShortDrops(els: HTMLElement[], blocks: FlowBlock[], lineHeight: num
 		const block = blocks[i];
 		const next = blocks[i + 1];
 		if (!block.cls.includes('has-dn')) continue;
-		if (!(next.type === 'p' || next.type === 'q1') || next.breakBefore) continue;
+		if (!BESIDE_DROP.has(next.type) || next.breakBefore) continue;
 		const candidates = lineStartCandidates(els[i]);
 		if (!candidates.length) continue;
 		const top = els[i].getBoundingClientRect().top;
@@ -153,7 +164,12 @@ export function paginateFlow(
 		if (!page.frags.length) page.chapter = b.chapter;
 		if (b.anchor && b.chapter !== null && samePos(from, START))
 			chapterStart = chapterStartBefore(block);
-		if (chapterStart && chapterStart.textTop === null && b.splittable && samePos(from, START))
+		if (
+			chapterStart &&
+			chapterStart.textTop === null &&
+			b.splittable &&
+			samePos(from, START)
+		)
 			chapterStart.textTop = elTop(block);
 		page.frags.push({ block, from, to });
 	};
@@ -307,7 +323,11 @@ export function paginateFlow(
 			if (nothingFits || dropTooShort) {
 				if (page.frags.length) {
 					const atStart = samePos(from, START);
-					const restart = moveShortChapterStart(atStart ? pulledTop(top) : lineTop, i, from);
+					const restart = moveShortChapterStart(
+						atStart ? pulledTop(top) : lineTop,
+						i,
+						from,
+					);
 					if (restart >= 0) {
 						i = restart - 1;
 						continue blockLoop;

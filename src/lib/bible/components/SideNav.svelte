@@ -4,6 +4,8 @@
 	let {
 		bookCode = '',
 		chapters = [] as number[],
+		/** How chapters are numbered in print, when it differs. */
+		names = {} as Record<number, string>,
 		active = null as number | null,
 		left = true,
 	} = $props();
@@ -28,7 +30,9 @@
 	<ol class="tabs">
 		{#each tabs as chapter (chapter)}
 			<li>
-				<a href="#{bookCode}-{chapter}" class:active={chapter === active}>{chapter}</a>
+				<a href="#{bookCode}-{chapter}" class:active={chapter === active}>
+					{names[chapter] ?? chapter}
+				</a>
 			</li>
 		{/each}
 	</ol>

@@ -1,44 +1,106 @@
 /**
- * USFM reader for the eBible.org King James Version files in `bible-source/`.
+ * USFM reader for the eBible.org Bibles in `bible-source/`.
  *
  * The reader never changes scripture text. It only:
- * - removes markup (markers, Strong's numbers, footnote bodies), and
+ * - removes markup (markers, Strong's numbers, footnote and cross-reference bodies), and
  * - collapses runs of whitespace to one space, as USFM defines whitespace.
  *
  * Any marker it does not know makes it throw, so no text can be dropped silently.
  */
 
 export type Testament = 'OT' | 'APOC' | 'NT';
+/** Where a book goes: a testament, the front matter, or the glossary at the back. */
+export type BookPlace = Testament | 'FRONT' | 'BACK';
 
-/** Character styles from the source. */
-export interface RunStyle {
-	/** `\add`: words the translators supplied (printed in italics). */
-	add?: boolean;
-	/** `\nd`: the divine name, e.g. LORD, GOD, Jah. */
-	nd?: boolean;
-	/** `\wj`: words of Jesus. */
-	wj?: boolean;
-	/** `\tl`: transliterated word, e.g. the Hebrew letters in Psalm 119. */
-	tl?: boolean;
-}
+/** Character styles from the source, by USFM marker name. */
+export const CHAR_STYLES = [
+	'add', // words the translators supplied (italics)
+	'nd', // the divine name, e.g. LORD
+	'wj', // words of Jesus
+	'tl', // transliterated words, e.g. Hebrew letters
+	'it', // italic
+	'bd', // bold
+	'em', // emphasis
+	'bk', // a book's name
+	'k', // a keyword (glossary entries)
+	'qs', // "Selah"
+	'qt', // quoted text
+	'sc', // small capitals: shown as written, see layout.ts
+	'sup', // superscript
+	'wh', // a word from the glossary
+	'xt', // a reference to another passage, in the text itself
+	'vp', // a verse number printed inside a verse's text (not after \v)
+] as const;
+export type CharStyle = (typeof CHAR_STYLES)[number];
 
 export type Inline =
-	| ({ k: 'text'; text: string } & RunStyle)
+	/** Source text. `style` lists its character styles, sorted, space separated. */
+	| { k: 'text'; text: string; style: string }
 	/** A `¶` from the source, with the whitespace that follows it. */
 	| { k: 'pilcrow'; text: string }
-	/** A verse marker `\v N`. The verse's text is every run until the next marker. */
-	| { k: 'verse'; n: string };
+	/**
+	 * A verse marker `\v N`. The verse's text is every run until the next marker.
+	 * `pub` is the number the edition prints instead (`\vp`), if it differs.
+	 */
+	| { k: 'verse'; n: string; pub?: string }
+	/** The start of a table cell (`\tc1`, `\tc2`). Layout only. */
+	| { k: 'cell'; n: number };
+
+/** Paragraphs of scripture text. Text in them belongs to the verse before it. */
+export const BODY_TYPES = [
+	'p', // paragraph
+	'm', // paragraph without first-line indent
+	'nb', // paragraph that goes on from the previous chapter
+	'pi1', // indented paragraph
+	'pi2',
+	'mi', // indented, no first-line indent
+	'pmo', // embedded opening or closing
+	'pc', // centred
+	'li1', // list items
+	'li2',
+	'li3',
+	'q1', // poetry lines
+	'q2',
+	'q3',
+	'qr', // poetry line, right aligned
+	'qc', // poetry line, centred
+	'tr', // table row
+] as const;
+/** Headings from the source, shown with the "headings" setting. */
+export const HEADING_TYPES = [
+	'd', // Psalm title
+	's1', // section heading
+	's2',
+	'ms1', // major section heading
+	'ms2',
+	'qa', // acrostic heading (Psalm 119 letters)
+	'sp', // speaker (Song of Solomon)
+] as const;
+/** Parallel passage references, shown with their own setting. */
+export const REFERENCE_TYPES = [
+	'r', // parallel passages, under a heading
+	'sr', // the passage a section covers
+	'mr', // the range a major section covers, e.g. "Psalms 1—41"
+] as const;
+/** Introductions, prefaces and glossaries. Always shown with their book. */
+export const INTRO_TYPES = [
+	'imt1', // introduction titles
+	'imt4',
+	'is1', // introduction section heading
+	'ip', // introduction paragraph
+	'im', // introduction paragraph without indent
+	'imi', // indented
+	'ili', // introduction list item (and glossary entries)
+	'iex', // explanation in the text, e.g. where Greek Esther's chapters go
+] as const;
 
 export type BlockType =
-	| 'p' // paragraph
-	| 'q1' // poetry line
+	| (typeof BODY_TYPES)[number]
+	| (typeof HEADING_TYPES)[number]
+	| (typeof REFERENCE_TYPES)[number]
+	| (typeof INTRO_TYPES)[number]
 	| 'b' // blank line
-	| 'd' // Psalm title
-	| 's1' // section heading (Psalm 119 letters, epistle subscriptions, ...)
-	| 'ms1' // major section heading
-	| 'imt1' // introduction main title (1611 preface)
-	| 'is1' // introduction section heading
-	| 'ip'; // introduction paragraph
+	| 'ib'; // blank line in an introduction
 
 export interface Block {
 	type: BlockType;
@@ -51,8 +113,15 @@ export interface Block {
 
 export interface Note {
 	verseId: string;
-	/** The footnote text with markup removed. Not shown in the PDF yet. */
+	kind: 'footnote' | 'cross-reference';
+	/** The note text with markup removed. Not shown in the PDF yet. */
 	text: string;
+}
+
+export interface Title {
+	/** 1 for `\mt1`, 2 for `\mt2` ... */
+	level: number;
+	items: Inline[];
 }
 
 export interface Book {
@@ -60,49 +129,95 @@ export interface Book {
 	code: string;
 	/** The source file name the book came from. */
 	file: string;
-	/** Order in the edition. */
+	/** Order number from the file name. */
 	order: number;
-	testament: Testament | 'FRONT';
+	place: BookPlace;
 	/** `\h`: the short name, e.g. "1 Kings". */
 	name: string;
 	/** `\toc1`: the long name. */
 	longName: string;
-	/** `\mt1` / `\mt2`: the main title lines. */
-	titles: Inline[][];
-	/** Chapter numbers as they appear in the source (Greek Esther starts at 10). */
+	/** `\mt1` ... `\mt4`: the main title lines. */
+	titles: Title[];
+	/** Chapter numbers from the `\c` markers (Greek Esther may start at 10). */
 	chapters: number[];
+	/**
+	 * How each chapter is numbered in print, when the edition says (`\cp`), e.g. "11" for
+	 * chapter 1 of the Greek additions to Esther. Otherwise the `\c` number.
+	 */
+	chapterNames: Record<number, string>;
+	/**
+	 * Chapter labels from the source (`\cl`): a word for every chapter, e.g. "Psalm",
+	 * when it comes before the first chapter, or a whole label, e.g. "CHAPTER 1".
+	 */
+	chapterLabelWord: string | null;
+	chapterLabels: Record<number, string>;
 	blocks: Block[];
 	notes: Note[];
 }
 
-const PARAGRAPH_MARKERS = new Set<BlockType>([
-	'p',
-	'q1',
-	'b',
-	'd',
-	's1',
-	'ms1',
-	'imt1',
-	'is1',
-	'ip',
-]);
-const CHAR_STYLES = new Set(['add', 'nd', 'wj', 'tl']);
-const METADATA_MARKERS = new Set(['id', 'ide', 'h', 'toc1', 'toc2', 'toc3']);
+const OT_BOOKS =
+	`GEN EXO LEV NUM DEU JOS JDG RUT 1SA 2SA 1KI 2KI 1CH 2CH EZR NEH EST JOB PSA PRO
+	ECC SNG ISA JER LAM EZK DAN HOS JOL AMO OBA JON MIC NAM HAB ZEP HAG ZEC MAL`.split(/\s+/);
+const NT_BOOKS =
+	`MAT MRK LUK JHN ACT ROM 1CO 2CO GAL EPH PHP COL 1TH 2TH 1TI 2TI TIT PHM HEB JAS
+	1PE 2PE 1JN 2JN 3JN JUD REV`.split(/\s+/);
+/** Front matter: prefaces, introductions, and other matter such as a dedication. */
+const FRONT_BOOKS = ['FRT', 'INT', 'OTH'];
+const BACK_BOOKS = ['GLO'];
+/** Deuterocanonical books and other Apocrypha that eBible's editions use. */
+const APOC_BOOKS =
+	`TOB JDT ESG WIS SIR BAR LJE S3Y SUS BEL 1MA 2MA 3MA 4MA 1ES 2ES MAN PS2 DAG`.split(
+		/\s+/,
+	);
 
-/** Order number from the eBible file name, e.g. `02-GENeng-kjv2006.usfm` → 2. */
+/** Where a book belongs, from its code. */
+export function bookPlace(code: string): BookPlace {
+	if (OT_BOOKS.includes(code)) return 'OT';
+	if (NT_BOOKS.includes(code)) return 'NT';
+	if (APOC_BOOKS.includes(code)) return 'APOC';
+	if (FRONT_BOOKS.includes(code)) return 'FRONT';
+	if (BACK_BOOKS.includes(code)) return 'BACK';
+	throw new Error(`Unknown book code ${code}`);
+}
+
+/**
+ * Sort key for a book. The testaments use the usual order. The Apocrypha and the front
+ * and back matter keep the edition's own order, from the file names.
+ */
+export function bookSortKey(book: Pick<Book, 'code' | 'place' | 'order'>) {
+	const place = ['FRONT', 'OT', 'APOC', 'NT', 'BACK'].indexOf(book.place);
+	const within =
+		book.place === 'OT'
+			? OT_BOOKS.indexOf(book.code)
+			: book.place === 'NT'
+				? NT_BOOKS.indexOf(book.code)
+				: book.order;
+	return place * 1000 + within;
+}
+
+/** Order number from an eBible file name, e.g. `02-GENeng-kjv2006.usfm` → 2. */
 export function fileOrder(file: string) {
 	const match = /^(\d+)-/.exec(file.split('/').pop() || '');
 	if (!match) throw new Error(`Unexpected source file name: ${file}`);
 	return Number(match[1]);
 }
 
-/** eBible numbers its files 00 front matter, 01-40 OT, 41-69 Apocrypha, 70+ NT. */
-export function testamentFromOrder(order: number): Book['testament'] {
-	if (order === 0) return 'FRONT';
-	if (order <= 40) return 'OT';
-	if (order <= 69) return 'APOC';
-	return 'NT';
-}
+const PARAGRAPH_MARKERS = new Set<string>([
+	...BODY_TYPES,
+	...HEADING_TYPES,
+	...REFERENCE_TYPES,
+	...INTRO_TYPES,
+	'b',
+	'ib',
+]);
+const CHAR_STYLE_SET = new Set<string>(CHAR_STYLES);
+const METADATA_MARKERS = new Set(['id', 'ide', 'h', 'toc1', 'toc2', 'toc3']);
+const TITLE_MARKER = /^mt([1-4])$/;
+/** Footnotes and cross-references: kept as notes, not shown. */
+const NOTE_MARKERS: Record<string, Note['kind']> = {
+	f: 'footnote',
+	x: 'cross-reference',
+};
 
 const MARKER = /\\(\+?)([a-z]+[0-9]*)(\*?)/g;
 
@@ -114,11 +229,14 @@ export function parseBook(source: string, file: string): Book {
 		code: '',
 		file,
 		order,
-		testament: testamentFromOrder(order),
+		place: 'OT',
 		name: '',
 		longName: '',
 		titles: [],
 		chapters: [],
+		chapterNames: {},
+		chapterLabelWord: null,
+		chapterLabels: {},
 		blocks: [],
 		notes: [],
 	};
@@ -161,14 +279,13 @@ export function parseBook(source: string, file: string): Book {
 			if (/^\s*$/.test(value)) return;
 			throw new Error(`${file}: text outside of a paragraph: ${JSON.stringify(value)}`);
 		}
-		const style: RunStyle = {};
-		for (const s of styles) style[s as keyof RunStyle] = true;
+		const style = [...new Set(styles)].sort().join(' ');
 		// Split out pilcrows so they can be hidden without touching the words.
 		const parts = value.split(/(¶\s*)/);
 		for (const part of parts) {
 			if (!part) continue;
 			if (part.startsWith('¶')) target.push({ k: 'pilcrow', text: part });
-			else target.push({ k: 'text', text: part, ...style });
+			else target.push({ k: 'text', text: part, style });
 		}
 	};
 
@@ -200,7 +317,7 @@ export function parseBook(source: string, file: string): Book {
 				if (!inWord) throw new Error(`${file}: unexpected \\${plus}w*`);
 				inWord = false;
 				inWordAttributes = false;
-			} else if (CHAR_STYLES.has(name)) {
+			} else if (CHAR_STYLE_SET.has(name)) {
 				const top = styles.pop();
 				if (top !== name) throw new Error(`${file}: \\${name}* closes \\${top}`);
 			} else {
@@ -208,13 +325,16 @@ export function parseBook(source: string, file: string): Book {
 			}
 		} else if (METADATA_MARKERS.has(name)) {
 			const value = restOfLine();
-			if (name === 'id') book.code = value.split(/\s+/)[0];
+			if (name === 'id') {
+				book.code = value.split(/\s+/)[0];
+				book.place = bookPlace(book.code);
+			}
 			if (name === 'h') book.name = value;
 			if (name === 'toc1') book.longName = value;
-		} else if (name === 'mt1' || name === 'mt2') {
-			const title: Inline[] = [];
+		} else if (TITLE_MARKER.test(name)) {
+			const title: Title = { level: Number(name.slice(2)), items: [] };
 			book.titles.push(title);
-			target = title;
+			target = title.items;
 			eatSpace();
 		} else if (name === 'c') {
 			chapter = Number(word());
@@ -223,13 +343,34 @@ export function parseBook(source: string, file: string): Book {
 			chapterStartPending = true;
 			verse = null;
 			target = null;
+		} else if (name === 'cp') {
+			if (chapter === null) throw new Error(`${file}: \\cp before \\c`);
+			book.chapterNames[chapter] = restOfLine();
+		} else if (name === 'cl') {
+			const label = restOfLine();
+			if (chapter === null) book.chapterLabelWord = label;
+			else book.chapterLabels[chapter] = label;
 		} else if (name === 'v') {
 			verse = word();
-			if (!target || !book.blocks.length || target === book.titles.at(-1)) {
+			if (!target || !book.blocks.length || book.titles.some((t) => t.items === target)) {
 				throw new Error(`${file}: verse ${chapter}:${verse} outside of a paragraph`);
 			}
 			target.push({ k: 'verse', n: verse });
-		} else if (PARAGRAPH_MARKERS.has(name as BlockType)) {
+		} else if (name === 'vp' && target?.at(-1)?.k === 'verse') {
+			// The number printed for the verse just started. (A \vp anywhere else is a
+			// number printed inside the text, kept as text with the `vp` style.)
+			const end = text.indexOf('\\vp*', next);
+			if (end === -1) throw new Error(`${file}: unclosed \\vp`);
+			const last = target.at(-1) as Extract<Inline, { k: 'verse' }>;
+			last.pub = text.slice(next, end).trim();
+			next = end + 4;
+			eatSpace();
+		} else if (name === 'tc1' || name === 'tc2') {
+			if (!target || book.blocks.at(-1)?.type !== 'tr')
+				throw new Error(`${file}: \\${name} outside a table row`);
+			target.push({ k: 'cell', n: Number(name.slice(2)) });
+			eatSpace();
+		} else if (PARAGRAPH_MARKERS.has(name)) {
 			if (styles.length || inWord)
 				throw new Error(`${file}: \\${name} inside \\${styles}`);
 			startBlock(name as BlockType);
@@ -238,23 +379,24 @@ export function parseBook(source: string, file: string): Book {
 			inWord = true;
 			inWordAttributes = false;
 			eatSpace();
-		} else if (CHAR_STYLES.has(name)) {
+		} else if (CHAR_STYLE_SET.has(name)) {
 			styles.push(name);
 			eatSpace();
-		} else if (name === 'f') {
-			const end = text.indexOf('\\f*', next);
-			if (end === -1) throw new Error(`${file}: unclosed footnote`);
+		} else if (name in NOTE_MARKERS) {
+			const end = text.indexOf(`\\${name}*`, next);
+			if (end === -1) throw new Error(`${file}: unclosed \\${name}`);
 			const body = text.slice(next, end);
 			book.notes.push({
 				verseId: `${book.code}.${chapter}.${verse}`,
+				kind: NOTE_MARKERS[name],
 				text: body
-					.replace(/^\s*\+\s*/, '')
-					.replace(/\\fr\s+\S+\s*/, '')
+					.replace(/^\s*[+-]\s*/, '')
+					.replace(/\\[fx][or]\s+\S+\s*/, '')
 					.replace(/\\[a-z]+\*?\s?/g, '')
 					.replace(/\s+/g, ' ')
 					.trim(),
 			});
-			next = end + 3;
+			next = end + name.length + 2;
 		} else {
 			throw new Error(`${file}: unknown marker \\${plus}${name}`);
 		}
@@ -267,14 +409,42 @@ export function parseBook(source: string, file: string): Book {
 	if (!book.code) throw new Error(`${file}: no \\id`);
 
 	for (const block of book.blocks) block.items = normalizeWhitespace(block.items);
-	book.titles = book.titles.map(normalizeWhitespace);
+	for (const title of book.titles) title.items = normalizeWhitespace(title.items);
+	book.name = navigationName(book.name, book.longName);
 	return book;
+}
+
+const SMALL_WORDS = new Set(['of', 'the', 'and', 'to', 'in', 'a', 'an', 'on', 'for']);
+
+/**
+ * The book's name for tabs, the top bar and the contents (`\h`, not scripture text).
+ * Some editions write it in capitals ("1ST SAMUEL") or cut it short ("2ND KI"): use the
+ * full name, in title case ("1st Samuel"), so every book's name looks alike.
+ */
+export function navigationName(short: string, long: string) {
+	let name = short.trim();
+	const full = long.trim();
+	// Cut off in the middle of a word: "2ND KI" for "2ND KINGS".
+	if (full.startsWith(name) && /^\p{L}/u.test(full.slice(name.length))) name = full;
+	// Capitals throughout, apart from small words such as "of" ("APOCALYPSE of JOHN").
+	const words = name.split(' ');
+	const capitals = words.every((w) => !/\p{Ll}/u.test(w) || SMALL_WORDS.has(w));
+	if (!capitals || !/\p{Lu}/u.test(name)) return name;
+	return name
+		.toLowerCase()
+		.split(' ')
+		.map((word, i) =>
+			i > 0 && SMALL_WORDS.has(word)
+				? word
+				: word.replace(/^\p{Ll}/u, (c) => c.toUpperCase()),
+		)
+		.join(' ');
 }
 
 /**
  * Collapse whitespace the way USFM defines it: any run of whitespace is one space.
  * Trims at the start and end of each block and around each verse marker, because
- * the space between verses is layout, not text.
+ * the space between verses is layout, not text. Table cell starts take no space.
  */
 function normalizeWhitespace(items: Inline[]): Inline[] {
 	const out: Inline[] = [];
@@ -286,20 +456,16 @@ function normalizeWhitespace(items: Inline[]): Inline[] {
 			lastEndsWithSpace = true;
 			continue;
 		}
+		if (item.k === 'cell') {
+			out.push(item);
+			continue;
+		}
 		let value = item.text.replace(/\s+/g, ' ');
 		if (lastEndsWithSpace) value = value.replace(/^ /, '');
 		if (!value) continue;
 		lastEndsWithSpace = value.endsWith(' ');
 		const prev = out.at(-1);
-		if (
-			prev &&
-			prev.k === 'text' &&
-			item.k === 'text' &&
-			!!prev.add === !!item.add &&
-			!!prev.nd === !!item.nd &&
-			!!prev.wj === !!item.wj &&
-			!!prev.tl === !!item.tl
-		) {
+		if (prev && prev.k === 'text' && item.k === 'text' && prev.style === item.style) {
 			prev.text += value;
 		} else {
 			out.push({ ...item, text: value });
@@ -313,17 +479,33 @@ function trimEnd(out: Inline[]) {
 	while (out.length) {
 		const last = out[out.length - 1];
 		if (last.k === 'verse') return;
+		if (last.k === 'cell') {
+			// Look past a cell start for the text before it.
+			const index = out.findLastIndex((i) => i.k !== 'cell');
+			if (index === -1) return;
+			const item = out[index];
+			if (item.k === 'verse' || item.k === 'cell') return;
+			item.text = item.text.replace(/ $/, '');
+			if (!item.text) out.splice(index, 1);
+			else return;
+			continue;
+		}
 		last.text = last.text.replace(/ $/, '');
 		if (last.text) return;
 		out.pop();
 	}
 }
 
+/** True if the run has the character style. */
+export function hasStyle(item: { style: string }, style: CharStyle) {
+	return item.style === style || item.style.split(' ').includes(style);
+}
+
 /** Text of a list of inline runs, with or without the pilcrows. */
 export function inlineText(items: Inline[], showPilcrows = true) {
 	return items
 		.map((item) =>
-			item.k === 'verse' ? '' : item.k === 'pilcrow' && !showPilcrows ? '' : item.text,
+			item.k === 'text' || (item.k === 'pilcrow' && showPilcrows) ? item.text : '',
 		)
 		.join('');
 }

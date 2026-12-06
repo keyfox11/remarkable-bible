@@ -30,7 +30,13 @@ export async function loadFonts(
 	titleFont: string,
 	navFont: string,
 	size: number,
+	/**
+	 * Every character the text uses. Web fonts come in parts by alphabet (Greek, Latin
+	 * extended ...), loaded only when needed: all must be in before the text is measured.
+	 */
+	characters = '',
 ) {
+	const sample = `AZaz09 ${characters}`;
 	const loads = [
 		`400 ${size}px "${textFont}"`,
 		`italic 400 ${size}px "${textFont}"`,
@@ -42,9 +48,11 @@ export async function loadFonts(
 		`700 ${size}px "${titleFont}"`,
 		`400 16px "${navFont}"`,
 		`600 16px "${navFont}"`,
-	].map((font) => document.fonts.load(font).catch(() => []));
+	].map((font) => document.fonts.load(font, sample).catch(() => []));
 	loads.push(
-		document.fonts.load(`400 ${size}px "${hebrewFont}"`, 'אבגד').catch(() => []),
+		document.fonts
+			.load(`400 ${size}px "${hebrewFont}"`, `אבגד${characters}`)
+			.catch(() => []),
 	);
 	await Promise.all(loads);
 	await document.fonts.ready;

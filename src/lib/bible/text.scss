@@ -33,20 +33,64 @@
 		padding: 0;
 	}
 
-	// Paragraphs: indent the first line.
+	// Paragraphs: indent the first line. `m`, `nb`, `pmo` and `im` start at the margin.
 	.blk-p,
 	.blk-ip {
 		text-indent: 1.2em;
 	}
-	// Poetry lines and one-verse-per-line: hanging indent.
+	.blk-pi1,
+	.blk-imi {
+		padding-left: 1.2em;
+		text-indent: 1.2em;
+	}
+	.blk-pi2 {
+		padding-left: 2.4em;
+		text-indent: 1.2em;
+	}
+	.blk-mi {
+		padding-left: 1.2em;
+	}
+	.blk-pc,
+	.blk-qc {
+		text-align: center !important;
+	}
+	.blk-qr {
+		text-align: right !important;
+	}
+	// Poetry lines, list items and one-verse-per-line: hanging indent.
 	.blk-q1,
-	.blk-p.vpl {
+	.blk-li1,
+	.blk-ili {
+		padding-left: 1.2em;
+		text-indent: -1.2em;
+	}
+	.blk-q2,
+	.blk-li2 {
+		padding-left: 2.4em;
+		text-indent: -1.2em;
+	}
+	.blk-q3,
+	.blk-li3 {
+		padding-left: 3.6em;
+		text-indent: -1.2em;
+	}
+	.blk.vpl {
 		padding-left: 1.2em;
 		text-indent: -1.2em;
 	}
 	.blk.contd,
 	.blk.has-dn {
 		text-indent: 0;
+	}
+	// Table rows (`\tr`): one cell after another, lined up in columns.
+	.blk-tr {
+		display: flex;
+		gap: 1em;
+		text-align: left !important;
+		text-align-last: auto !important;
+		.tc {
+			flex: 1 1 0;
+		}
 	}
 
 	// Space above the start of each chapter (not at the top of a page).
@@ -87,8 +131,7 @@
 		display: flow-root;
 		min-height: calc(var(--lh) * 2);
 	}
-	.blk-q1.has-dn,
-	.blk-p.vpl.has-dn {
+	.blk.has-dn {
 		padding-left: 0;
 	}
 	// A one-line block with a large number (marked while paginating): the next block's
@@ -101,33 +144,88 @@
 		text-indent: 0;
 	}
 
-	&.add-italic .add {
+	&.add-italic .c-add {
 		font-style: italic;
 	}
-	&.wj-bold .wj {
+	&.wj-bold .c-wj {
 		font-weight: 700;
 	}
+	// Other character styles from the source. `\sc` text is shown as written: small
+	// capitals would draw its lowercase letters as capitals.
+	.c-it,
+	.c-em,
+	.c-bk,
+	.c-tl,
+	.c-qt,
+	.c-qs {
+		font-style: italic;
+	}
+	.c-bd,
+	.c-k {
+		font-weight: 700;
+	}
+	.c-sup,
+	.c-vp {
+		font-size: 0.6em;
+		line-height: 0;
+		vertical-align: 0.55em;
+	}
+	.c-vp {
+		font-weight: 600;
+		color: #444;
+	}
 	// The printed-Bible LORD: first letter as written, the rest as small capitals.
-	&.nd-small-caps .nd .sc {
+	&.nd-small-caps .c-nd .sc {
 		font-variant-caps: all-small-caps;
 		letter-spacing: 0.02em;
 	}
 
 	// Headings from the source.
-	.blk-d {
+	.blk-d,
+	.blk-sp {
 		font-style: italic;
 		font-size: 0.9em;
 		margin: 0 0 0.25em;
 	}
+	.blk-qa {
+		text-align: center !important;
+		font-size: 0.9em;
+		margin: 0.4em 0 0.1em;
+		letter-spacing: 0.05em;
+	}
 	.blk-s1,
-	.blk-ms1 {
+	.blk-s2,
+	.blk-ms1,
+	.blk-ms2 {
 		text-align: center !important;
 		font-size: 0.9em;
 		margin: 0.5em 0 0.25em;
 		letter-spacing: 0.05em;
 	}
+	.blk-s2 {
+		font-style: italic;
+		margin-top: 0.3em;
+	}
 	.blk-ms1 {
 		font-size: 1.1em;
+	}
+	.blk-ms2 {
+		font-size: 1em;
+	}
+	// Parallel passage references, under a heading.
+	.blk-r,
+	.blk-sr,
+	.blk-mr {
+		text-align: center !important;
+		font-style: italic;
+		font-size: 0.8em;
+		margin: -0.2em 0 0.3em;
+		color: #444;
+	}
+	// Explanatory text in an introduction.
+	.blk-iex {
+		font-style: italic;
+		font-size: 0.9em;
 	}
 	// Layout heading in "heading" chapter style: "Chapter 4", "Psalm 62".
 	.blk-chead {
@@ -151,12 +249,25 @@
 		text-wrap: balance;
 		margin: 0.5em 0 0.6em;
 	}
-	.blk-mt2 {
+	.blk-mt2,
+	.blk-mt3,
+	.blk-imt4 {
 		font-family: var(--title-font), serif;
 		font-size: 1.1em;
 		line-height: 1.25;
 		text-align: center !important;
 		margin: -0.3em 0 0.8em;
+	}
+	.blk-mt3,
+	.blk-imt4 {
+		font-size: 0.95em;
+		margin-top: 0;
+	}
+	.blk-mt4 {
+		font-family: var(--title-font), serif;
+		font-size: 0.9em;
+		text-align: center !important;
+		margin: 0 0 0.6em;
 	}
 	.blk-is1 {
 		font-family: var(--title-font), serif;

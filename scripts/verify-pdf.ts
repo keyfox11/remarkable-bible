@@ -2,7 +2,7 @@
  * Check a printed PDF against the eBible source.
  *
  *   pnpm verify-pdf bible.pdf
- *   pnpm verify-pdf bible.pdf --settings '{"edition":"eng-kjv"}'
+ *   pnpm verify-pdf bible.pdf --settings '{"translation":"web","apocrypha":true}'
  *
  * `--settings` is the `settings` value from the page address the PDF was printed from
  * (leave it out for the default settings).
@@ -15,6 +15,7 @@
 import { readFileSync } from 'node:fs';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { PAGE } from '../src/lib/bible/document';
+import { buildEdition, getTranslation, sourceFor } from '../src/lib/bible/edition';
 import { parseOptions } from '../src/lib/bible/settings.svelte';
 import { readExpected } from '../src/lib/bible/test/independent-reader';
 import { readEditionFiles } from '../src/lib/bible/test/source-files';
@@ -30,7 +31,19 @@ if (!file) {
 	process.exit(2);
 }
 
-const squash = (text: string) => text.normalize('NFKC').replace(/\s+/g, '');
+/**
+ * Text for comparison: no spaces, and two things a PDF does not keep reliably.
+ * - Hebrew comes out in visual (right-to-left) order, so Hebrew letters and points are
+ *   left out on both sides.
+ * - Some fallback fonts draw ► (U+25BA) and ▶ (U+25B6) with one glyph, so the PDF may
+ *   give back either: both count as ►.
+ */
+const squash = (text: string) =>
+	text
+		.normalize('NFKC')
+		.replace(/\s+/g, '')
+		.replace(/[\u0590-\u05FF\uFB1D-\uFB4F]/g, '')
+		.replace(/\u25B6/g, '\u25BA');
 
 async function readPdfText(path: string) {
 	const data = new Uint8Array(readFileSync(path));
@@ -61,15 +74,63 @@ async function readPdfText(path: string) {
 }
 
 const { text, pages } = await readPdfText(file);
-const files = readEditionFiles(options.edition);
-const names = Object.keys(files).sort();
+
+/**
+ * Find `needle` in the PDF text from `from`. A heading may stand inside a verse (a
+ * speaker's name in the Song of Songs, a section heading between two paragraphs of one
+ * verse), so where the text differs, one of the book's `headings` may be passed over.
+ */
+function find(needle: string, from: number, headings: string[]) {
+	const exact = text.indexOf(needle, from);
+	if (exact !== -1) return { at: exact, end: exact + needle.length };
+	for (let at = text.indexOf(needle[0], from); at !== -1 && at < from + 20000; ) {
+		const end = matchFrom(needle, 0, at, headings, 0);
+		if (end !== -1) return { at, end };
+		at = text.indexOf(needle[0], at + 1);
+	}
+	return null;
+}
+
+/** Match `needle` from `i` against the PDF text from `j`, passing over headings. */
+function matchFrom(
+	needle: string,
+	i: number,
+	j: number,
+	headings: string[],
+	skipped: number,
+): number {
+	while (i < needle.length) {
+		// A heading may start where the verse goes on with the same letters, so try
+		// passing over it first, then the plain match.
+		if (i > 0 && skipped < 3) {
+			for (const heading of headings) {
+				if (!text.startsWith(heading, j)) continue;
+				const end = matchFrom(needle, i, j + heading.length, headings, skipped + 1);
+				if (end !== -1) return end;
+			}
+		}
+		if (text[j] !== needle[i]) return -1;
+		i++;
+		j++;
+	}
+	return j;
+}
+
+const source = sourceFor(getTranslation(options.translation), options.apocrypha);
+const files = readEditionFiles(source.id);
+const edition = buildEdition(source.id, files);
+// The parts of the edition the PDF holds, in order.
+const names = [
+	...(options.frontMatter ? edition.front : []),
+	...edition.books.filter((b) => options.apocrypha || b.place !== 'APOC'),
+	...(options.glossary && edition.glossary ? [edition.glossary] : []),
+].map((b) => b.file);
+console.log(`Checking against ${source.id}: ${names.length} books.`);
 
 let cursor = 0;
 let checked = 0;
 let failures = 0;
 for (const name of names) {
-	const isPreface = name.startsWith('00-');
-	if (isPreface && !options.showPreface) continue;
 	const expected = readExpected(files[name], options);
 	// Titles and headings come first in their book only roughly, so check verses and
 	// other text as two ordered lists, each from the start of the book.
@@ -84,14 +145,21 @@ for (const name of names) {
 		}
 		checked++;
 	}
-	const headings = expected.others
-		.map((o) => squash(o.text))
+	// Text that may stand between verses: headings, and the labels and printed numbers
+	// of chapters and verses. Longest first, so a short one never cuts a longer one.
+	const headings = [
+		...expected.others.map((o) => o.text),
+		...expected.chapterLabels,
+		...expected.printedNumbers,
+	]
+		.map(squash)
+		.filter(Boolean)
 		.sort((a, b) => b.length - a.length);
 	let previous: string | null = null;
 	for (const [id, verse] of expected.verses) {
 		const needle = squash(verse);
-		const at = text.indexOf(needle, cursor);
-		if (at === -1) {
+		const found = find(needle, cursor, headings);
+		if (!found) {
 			failures++;
 			if (failures <= 10) {
 				console.error(`\nNot found in order: ${id}\n  expected: ${verse}`);
@@ -103,9 +171,13 @@ for (const name of names) {
 		// Between two verses of a book, only layout may appear: verse numbers, chapter
 		// labels and this book's own headings. Anything else is text the source lacks.
 		if (previous) {
-			let gap = text.slice(cursor, at);
+			let gap = text.slice(cursor, found.at);
 			for (const heading of headings) gap = gap.split(heading).join('');
-			gap = gap.replace(/(Chapter|Psalm)\d+/g, '').replace(/\d+/g, '');
+			// Verse numbers, including ranges such as "16-17".
+			gap = gap
+				.replace(/(Chapter|Psalm)\d+/g, '')
+				.replace(/\d+[-–]\d+/g, '')
+				.replace(/\d+/g, '');
 			if (gap) {
 				failures++;
 				if (failures <= 10) {
@@ -115,7 +187,7 @@ for (const name of names) {
 				}
 			}
 		}
-		cursor = at + needle.length;
+		cursor = found.end;
 		previous = id;
 		checked++;
 	}

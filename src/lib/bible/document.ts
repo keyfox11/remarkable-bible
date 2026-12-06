@@ -32,6 +32,10 @@ export interface BookInfo {
 	name: string;
 	testament: Testament;
 	chapters: number[];
+	/** How each chapter is numbered in print, when it differs from its number. */
+	chapterNames: Record<number, string>;
+	chapterLabelWord: string | null;
+	chapterLabels: Record<number, string>;
 	/** True when the book has its own page with a chapter grid. */
 	hasBookPage: boolean;
 }
@@ -45,24 +49,41 @@ export type BiblePage =
 	| {
 			kind: 'text';
 			key: string;
-			/** Null for the 1611 preface. */
+			/** Null for front matter and the glossary. */
 			book: BookInfo | null;
+			/** For front matter and the glossary: what the page is part of. */
+			part?: PartInfo;
 			chapter: number | null;
 			html: string;
 			id?: string;
 	  };
 
+/** A preface, introduction, dedication or glossary. */
+export interface PartInfo {
+	code: string;
+	name: string;
+}
+
 export interface BibleDocument {
 	pages: BiblePage[];
 	testaments: { testament: Testament; books: BookInfo[] }[];
+	front: PartInfo[];
+	glossary: PartInfo | null;
+}
+
+function partInfo(book: Book): PartInfo {
+	return { code: book.code, name: book.name || book.longName || book.code };
 }
 
 function bookInfo(book: Book): BookInfo {
 	return {
 		code: book.code,
 		name: book.name,
-		testament: book.testament as Testament,
+		testament: book.place as Testament,
 		chapters: book.chapters,
+		chapterNames: book.chapterNames,
+		chapterLabelWord: book.chapterLabelWord,
+		chapterLabels: book.chapterLabels,
 		hasBookPage: book.chapters.length > 1,
 	};
 }
@@ -103,31 +124,48 @@ export async function buildDocument(
 		{ kind: 'contents', key: 'contents' },
 	];
 
-	const total = edition.books.length + (edition.preface ? 1 : 0);
+	const books = edition.books.filter((b) => options.apocrypha || b.place !== 'APOC');
+	const front = options.frontMatter ? edition.front : [];
+	const glossary = options.glossary ? edition.glossary : null;
+	const total = books.length + front.length + (glossary ? 1 : 0);
 	let done = 0;
 
-	if (edition.preface && options.showPreface) {
-		onProgress('The Translators to the Reader', done, total);
+	/** Front matter and the glossary: text pages with no chapter tabs. */
+	async function addPart(book: Book) {
+		onProgress(book.name, done, total);
 		await nextFrame();
-		if (isCancelled()) return null;
-		const blocks = buildFlow(edition.preface, options, false);
-		pagesFromFlow(container, blocks, options, 'preface').forEach((p, i) =>
-			pages.push({ kind: 'text', book: null, ...p, id: i === 0 ? 'preface' : undefined }),
+		if (isCancelled()) return false;
+		const part = partInfo(book);
+		const blocks = buildFlow(book, options, true);
+		pagesFromFlow(container, blocks, options, `part-${book.code}`).forEach((p, i) =>
+			pages.push({
+				kind: 'text',
+				book: null,
+				part,
+				...p,
+				chapter: null,
+				id: i === 0 ? book.code : undefined,
+			}),
 		);
+		done++;
+		return true;
 	}
+
+	for (const book of front) if (!(await addPart(book))) return null;
 
 	const order: Testament[] = ['OT', 'APOC', 'NT'];
 	const testaments = order
 		.map((testament) => ({
 			testament,
-			books: edition.books.filter((b) => b.testament === testament).map(bookInfo),
+			books: books.filter((b) => b.place === testament).map(bookInfo),
 		}))
 		.filter((t) => t.books.length);
 
-	for (const { testament, books } of testaments) {
-		pages.push({ kind: 'testament', key: testament, testament, books });
-		for (const info of books) {
-			const book = edition.books.find((b) => b.code === info.code)!;
+	for (const section of testaments) {
+		const { testament } = section;
+		pages.push({ kind: 'testament', key: testament, testament, books: section.books });
+		for (const info of section.books) {
+			const book = books.find((b) => b.code === info.code)!;
 			onProgress(book.name, done, total);
 			await nextFrame();
 			if (isCancelled()) return null;
@@ -136,7 +174,7 @@ export async function buildDocument(
 					kind: 'book',
 					key: `book-${book.code}`,
 					book: info,
-					titleHTML: buildTitleBlocks(book, options)
+					titleHTML: buildTitleBlocks(book)
 						.map((b, i) => blockHTML(b, i, undefined, undefined, false))
 						.join(''),
 				});
@@ -154,6 +192,12 @@ export async function buildDocument(
 			done++;
 		}
 	}
+	if (glossary && !(await addPart(glossary))) return null;
 	onProgress('Done', total, total);
-	return { pages, testaments };
+	return {
+		pages,
+		testaments,
+		front: front.map(partInfo),
+		glossary: glossary ? partInfo(glossary) : null,
+	};
 }

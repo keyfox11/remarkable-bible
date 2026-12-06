@@ -1,11 +1,23 @@
-import type { EditionId } from './edition';
+import {
+	defaultTranslation,
+	getTranslation,
+	hasApocrypha,
+	sourceFor,
+	type SourceFeatures,
+} from './edition';
 
 /** Every choice a reader can make. The defaults are the agreed design. */
 export interface BibleOptions {
-	/** `eng-kjv2006` (66 books) or `eng-kjv` (with the Apocrypha). */
-	edition: EditionId;
-	/** Include "The Translators to the Reader" (only in the Apocrypha edition). */
-	showPreface: boolean;
+	/** The translation, by id, e.g. `kjv`. */
+	translation: string;
+	/** Include the Apocrypha / Deuterocanon, if the translation has it. */
+	apocrypha: boolean;
+	/** Include the edition's preface, introduction or dedication, if it has one. */
+	frontMatter: boolean;
+	/** Add the edition's glossary at the back, if it has one. */
+	glossary: boolean;
+	/** Show parallel passage references under headings, if the edition has them. */
+	parallelRefs: boolean;
 	/** How `\add` words are shown. */
 	addedWords: 'italic' | 'plain';
 	/** How `\nd` words (LORD, GOD) are shown. */
@@ -32,11 +44,16 @@ export interface BibleOptions {
 	sideNavLeft: boolean;
 	/** Light text on a dark background on the cover. Changes the cover only. */
 	darkCover: boolean;
+	/** The translation's name under "The Holy Bible" on the cover. Changes the cover only. */
+	coverSubtitle: boolean;
 }
 
 export const defaultOptions: BibleOptions = {
-	edition: 'eng-kjv2006',
-	showPreface: false,
+	translation: defaultTranslation,
+	apocrypha: false,
+	frontMatter: false,
+	glossary: false,
+	parallelRefs: true,
 	addedWords: 'italic',
 	divineName: 'small-caps',
 	showHeadings: true,
@@ -52,6 +69,7 @@ export const defaultOptions: BibleOptions = {
 	titleFont: 'Playfair Display',
 	sideNavLeft: true,
 	darkCover: false,
+	coverSubtitle: false,
 };
 
 /**
@@ -59,7 +77,11 @@ export const defaultOptions: BibleOptions = {
  * change without typesetting the whole Bible again.
  */
 export function layoutOptions(options: BibleOptions): BibleOptions {
-	return { ...options, darkCover: defaultOptions.darkCover };
+	return {
+		...options,
+		darkCover: defaultOptions.darkCover,
+		coverSubtitle: defaultOptions.coverSubtitle,
+	};
 }
 
 /** Read options from the `settings` URL parameter, ignoring anything unknown. */
@@ -73,6 +95,9 @@ export function parseOptions(json: string | null | undefined): BibleOptions {
 		return options;
 	}
 	if (!saved || typeof saved !== 'object') return options;
+	// Addresses saved before the translation setting existed.
+	if (saved.edition === 'eng-kjv') saved.apocrypha ??= true;
+	if (saved.showPreface === true) saved.frontMatter ??= true;
 	for (const key of Object.keys(defaultOptions) as (keyof BibleOptions)[]) {
 		const value = saved[key];
 		if (value !== undefined && typeof value === typeof defaultOptions[key]) {
@@ -102,9 +127,11 @@ export class BibleSettings {
 	constructor(initial?: BibleOptions) {
 		if (initial) this.options = { ...initial };
 	}
+}
 
-	/** The preface exists only in the Apocrypha edition. */
-	get prefaceShown() {
-		return this.options.edition === 'eng-kjv' && this.options.showPreface;
-	}
+/** What the chosen translation and source can show, for greying out settings. */
+export function availableFeatures(options: BibleOptions): SourceFeatures {
+	const translation = getTranslation(options.translation);
+	const features = sourceFor(translation, options.apocrypha).features;
+	return { ...features, apocrypha: hasApocrypha(translation) };
 }

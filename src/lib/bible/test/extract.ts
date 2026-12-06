@@ -7,14 +7,24 @@ export interface Extracted {
 
 /**
  * Read the source text back out of rendered HTML, using only the `data-u` marks.
- * Verse numbers, chapter numbers and labels are not inside `data-u`, so they are left out.
+ * Verse numbers, chapter numbers and labels are not inside `data-u`, so they are left out
+ * (a verse number's `data-v` only records that the verse is there).
  */
 export function extractUnits(html: string): Extracted {
 	const { document } = parseHTML(`<!doctype html><html><body>${html}</body></html>`);
 	const texts = new Map<string, string>();
 	const lastBlock = new Map<string, Element>();
 	const order: string[] = [];
-	for (const el of document.querySelectorAll('[data-u]')) {
+	for (const el of document.querySelectorAll('[data-u], [data-v]')) {
+		const numbered = el.getAttribute('data-v');
+		if (numbered !== null) {
+			// A verse number: the verse is there even if it has no text.
+			if (!texts.has(numbered)) {
+				order.push(numbered);
+				texts.set(numbered, '');
+			}
+			continue;
+		}
 		const unit = el.getAttribute('data-u')!;
 		const block = el.closest('.blk')!;
 		let text = el.textContent ?? '';

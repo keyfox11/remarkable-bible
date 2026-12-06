@@ -1,7 +1,8 @@
 # reMarkable Bible
 
-A web app that typesets the King James Bible as a PDF for e-ink tablets like the
-reMarkable 2. Tabs along the left edge link to each chapter, and the bar along the top
+A web app that typesets the Bible as a PDF for e-ink tablets like the reMarkable 2. The
+King James Version is the default, and 12 other public-domain or freely licensed English
+translations can be chosen. Tabs along the left edge link to each chapter, and the bar along the top
 links back to the book, the testament and the contents.
 
 <p align="center">
@@ -25,9 +26,10 @@ not cover anything.
   <img src="docs/screenshots/genesis.png" width="32%" alt="The Genesis book page, with a grid of links to its 50 chapters">
 </p>
 
-- **Cover**: a clean first page.
+- **Cover**: a clean first page, with the translation's name under the title if you
+  choose.
 - **Contents**: every book, linked, with the Apocrypha between the testaments when it
-  is included.
+  is included, and links to any front matter and the glossary.
 - **Book pages**: the book's full title and a grid of its chapters. Books with one
   chapter go straight to the text.
 - **Text pages**: paragraphs and poetry lines as the source has them, justified, with
@@ -36,21 +38,31 @@ not cover anything.
 ## The scripture text
 
 The text comes from [eBible.org](https://ebible.org) and is kept, unchanged, in
-[`bible-source/ebible`](bible-source/ebible/SOURCE.md):
+[`bible-source/ebible`](bible-source/ebible/SOURCE.md), with the date, checksum and
+licence of each edition:
 
-- `eng-kjv2006`: the 66 books (the default).
-- `eng-kjv`: the 66 books, the Apocrypha and the 1611 preface, "The Translators to the
-  Reader".
+| Classic | Modern |
+| --- | --- |
+| King James Version (default; with or without the Apocrypha) | World English Bible (with or without the Deuterocanon) |
+| KJV, Cambridge Paragraph Bible | World Messianic Bible |
+| Geneva Bible 1599 | Berean Standard Bible |
+| Wycliffe's Bible, modern spelling | Majority Standard Bible |
+| Douay-Rheims 1899 | NET Bible (text only, no notes) |
+| Revised Version 1885 | Translation for Translators |
+| American Standard Version 1901 | |
+
+Each translation's copyright or licence notice is printed on the About page.
 
 **The source files are the only authority for the text. Never edit them.** The app
-removes markup only (USFM markers, Strong's numbers, footnotes). Settings change how
-the text looks, never its letters:
+removes markup only (USFM markers, Strong's numbers, footnotes and cross-references).
+Settings change how the text looks, never its letters:
 
 - Styling only: italics for words the translators added, the printed-Bible LORD (small
-  capitals by CSS, the letters stay "LORD"), bold for the words of Jesus.
-- No hyphens are added. A line may break after a hyphen that is already in the source,
-  such as "Beth-el".
-- The translators' margin notes are not printed yet.
+  capitals by CSS, the letters stay "LORD"), bold for the words of Jesus. Text marked
+  as small capitals in the source (`\sc`) is shown as written.
+- No hyphens are added. A line may break after a hyphen or dash that is already in the
+  source, such as "Beth-el".
+- Footnotes and cross-references are not printed.
 
 ## Making the PDF
 
@@ -70,13 +82,16 @@ a fair amount of memory.
 
 The settings panel chooses:
 
-- **Edition**: the 66 books, or with the Apocrypha (and, if you like, the 1611 preface).
+- **Edition**: the translation, and whether to include the Apocrypha, the edition's
+  preface or introduction, and its glossary.
 - **Text**: italics for added words, small capitals for LORD and GOD, bold for the
-  words of Jesus, Psalm titles and other headings, and ¶ marks. Each can be turned off.
+  words of Jesus, Psalm titles and other headings, parallel passage references, and
+  ¶ marks. Each can be turned off. Settings the chosen edition has no use for are
+  greyed out.
 - **Layout**: paragraphs or one verse per line, a new page at each book or each chapter,
   and a large number or a heading line at the start of each chapter.
 - **Look**: the text font and size, the title and tab fonts, tabs on the left or the
-  right, a dark cover, and a high-resolution PDF.
+  right, a dark cover, the translation's name on the cover, and a high-resolution PDF.
 
 The page preview updates after each change. The settings are saved in the page address,
 so a particular Bible can be shared.
@@ -92,8 +107,8 @@ so a particular Bible can be shared.
 pnpm test
 ```
 
-The tests check the source files against their recorded checksums, then build every
-book with the app's own code under several settings, and compare every verse and heading
+The tests check the source files against their recorded checksums and counts, then
+build every book of every edition with the app's own code under several settings, and compare every verse and heading
 with a second, separately written reader of the source files. They also check that
 splitting a paragraph between pages never changes its text, and that small capitals are
 only used on letters that are capitals in the source.
@@ -107,7 +122,7 @@ pnpm verify-pdf path/to/bible.pdf
 If you printed with changed settings, pass the `settings` value from the page address:
 
 ```bash
-pnpm verify-pdf path/to/bible.pdf --settings '{"edition":"eng-kjv","showPreface":true}'
+pnpm verify-pdf path/to/bible.pdf --settings '{"translation":"web","apocrypha":true}'
 ```
 
 It reads the text of every page's text area and checks that every verse and heading
@@ -126,5 +141,5 @@ The screenshots in `docs/screenshots` are pages of a printed PDF, made with `pdf
 
 ## Credits
 
-Based on the Remarkably Organized planner by Brian Schwabauer (MIT License). Scripture text courtesy of the Crosswire Bible Society
-and eBible.org.
+Based on the Remarkably Organized planner by Brian Schwabauer (MIT License). Scripture
+text courtesy of eBible.org and the publishers named on each edition's About page.
